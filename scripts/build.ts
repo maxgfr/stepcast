@@ -17,7 +17,7 @@ const ROOT = resolve(import.meta.dir, "..");
 
 export const CSP = [
   "default-src 'none'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self'",
   "connect-src 'self' https: http://localhost:* http://127.0.0.1:* data: blob:",
   "img-src 'self' blob: data:",
@@ -95,6 +95,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
 
   // 1. The recorder's clock worker, its URL injected into the app.
   const worker = await Bun.build({
+    external: ["webslm", "webslm/*"],
     entrypoints: [join(ROOT, "src/workers/clock.ts")],
     outdir,
     minify,
@@ -109,6 +110,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
 
   // 2. The app.
   const app = await Bun.build({
+    external: ["webslm", "webslm/*"],
     entrypoints: [join(ROOT, "index.html")],
     outdir,
     minify,
@@ -129,6 +131,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
 
   // 3. The standalone player: one file, inlined into exported HTML.
   const player = await Bun.build({
+    external: ["webslm", "webslm/*"],
     entrypoints: [join(ROOT, "src/player/standalone.tsx")],
     outdir: join(outdir, "player"),
     minify,

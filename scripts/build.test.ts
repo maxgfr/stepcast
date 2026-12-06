@@ -13,9 +13,10 @@ describe("build audit", () => {
     expect(() => auditHtml('<script type="module" src="./index.js"></script>')).not.toThrow();
   });
 
-  it("allows no eval and no third-party script", () => {
+  it("allows WebAssembly, but no JavaScript eval or third-party script", () => {
     expect(CSP).toContain("script-src 'self'");
-    expect(CSP).not.toContain("unsafe-eval");
+    expect(CSP).toContain("'wasm-unsafe-eval'");
+    expect(CSP).not.toContain("'unsafe-eval'");
     expect(CSP).not.toContain("unsafe-inline");
   });
 });
