@@ -95,7 +95,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
 
   // 1. The recorder's clock worker, its URL injected into the app.
   const worker = await Bun.build({
-      external: ["webslm", "webslm/*"],
+    external: ["webslm", "webslm/*"],
     entrypoints: [join(ROOT, "src/workers/clock.ts")],
     outdir,
     minify,
@@ -110,7 +110,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
 
   // 2. The app.
   const app = await Bun.build({
-      external: ["webslm", "webslm/*"],
+    external: ["webslm", "webslm/*"],
     entrypoints: [join(ROOT, "index.html")],
     outdir,
     minify,
@@ -131,7 +131,7 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
 
   // 3. The standalone player: one file, inlined into exported HTML.
   const player = await Bun.build({
-      external: ["webslm", "webslm/*"],
+    external: ["webslm", "webslm/*"],
     entrypoints: [join(ROOT, "src/player/standalone.tsx")],
     outdir: join(outdir, "player"),
     minify,
