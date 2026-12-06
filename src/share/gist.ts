@@ -4,7 +4,7 @@ import { sealedStore } from "llm-connect";
  * Big demos travel as a secret GitHub Gist: the bundle goes up with your own
  * token (gist scope), and the link carries only the Gist id. Anyone with the
  * link can read it; nothing else lists it. The token is sealed under a
- * non-extractable WebCrypto key (llm-connect's sealedStore), like the AI keys.
+ * PQBox device key in IndexedDB (llm-connect's sealedStore), like the AI keys.
  */
 const API = "https://api.github.com";
 const FILE = "stepcast-demo.txt";
