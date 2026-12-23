@@ -1,9 +1,9 @@
 import { signal, useSignal } from "@preact/signals";
 import { render } from "preact";
-import { useEffect } from "preact/hooks";
 import { clock } from "../ai/prompts";
 import { type CapturedFrame, ScreenRecorder } from "../capture/recorder";
-import { SideRecorder } from "../capture/side";
+import { SideRecorder, type SideTake } from "../capture/side";
+import { download, fileName } from "../share/export";
 import { navigate } from "./router";
 import { createProject } from "./state";
 import { Button, errorText, Icon, toast } from "./ui";
@@ -12,7 +12,7 @@ interface Shot extends CapturedFrame {
   url: string;
 }
 
-type Status = "idle" | "recording" | "saving";
+type Status = "idle" | "recording" | "saving" | "unsaved";
 
 const status = signal<Status>("idle");
 const paused = signal(false);
@@ -24,6 +24,22 @@ let recorder: ScreenRecorder | null = null;
 const camera = signal<SideRecorder | null>(null);
 let pipWindow: Window | null = null;
 let ticker: ReturnType<typeof setInterval> | undefined;
+
+/** A finished recording, held until it is stored: it cannot be made again. */
+interface Take {
+  title: string;
+  frames: Shot[];
+  video: Blob | null;
+  camera: SideTake | null;
+}
+const take = signal<Take | null>(null);
+const takeError = signal("");
+
+// Wherever the user went in the app, closing the tab would lose what is not stored yet.
+if (typeof window !== "undefined")
+  window.addEventListener("beforeunload", (e) => {
+    if (status.value !== "idle") e.preventDefault();
+  });
 
 interface DocumentPip {
   requestWindow(opts: { width: number; height: number }): Promise<Window>;
@@ -62,22 +78,87 @@ async function stop(title: string): Promise<void> {
     recorder = null;
     const cam = camera.value;
     camera.value = null;
-    const [video, cameraTake] = await Promise.all([rec.stop(), cam?.stop() ?? null]);
+    const [video, cameraTake] = await Promise.all([
+      rec.stop().catch(() => null),
+      cam?.stop().catch(() => null) ?? null,
+    ]);
     const frames = shots.value;
     if (frames.length === 0) {
       toast("Nothing was captured. Try again, and click through a few screens.", "error");
       status.value = "idle";
       return;
     }
-    const id = await createProject(title, frames, video, false, { camera: cameraTake });
-    for (const s of frames) URL.revokeObjectURL(s.url);
-    shots.value = [];
-    status.value = "idle";
-    navigate(`#/edit/${id}?start=1`);
+    take.value = { title, frames, video, camera: cameraTake };
+    await store();
   } catch (err) {
     toast(errorText(err), "error");
     status.value = "idle";
   }
+}
+
+/** Stores the finished recording and opens it. When storage refuses, it stays here to try again. */
+async function store(): Promise<void> {
+  const t = take.value;
+  if (!t) return;
+  status.value = "saving";
+  try {
+    const id = await createProject(t.title, t.frames, t.video, false, { camera: t.camera });
+    forget();
+    navigate(`#/edit/${id}?start=1`);
+  } catch (err) {
+    takeError.value = errorText(err);
+    status.value = "unsaved";
+    // The recording may have been stopped from the floating controls, on another screen.
+    navigate("#/record");
+  }
+}
+
+function forget(): void {
+  for (const s of take.value?.frames ?? []) URL.revokeObjectURL(s.url);
+  take.value = null;
+  shots.value = [];
+  status.value = "idle";
+}
+
+function Unsaved({ t }: { t: Take }) {
+  const { video } = t;
+  return (
+    <main class="record">
+      <div class="record-card">
+        <h1>Your recording is not saved yet</h1>
+        <p class="error" role="alert">
+          {takeError.value}
+        </p>
+        <p class="lede">
+          Nothing is lost as long as this tab stays open. Free some space and try again
+          {video && ", or download the video: “Import a video” makes a demo of it later"}.
+        </p>
+        <div class="record-actions">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (window.confirm("Discard this recording? This cannot be undone.")) forget();
+            }}
+          >
+            Discard
+          </Button>
+          {video && (
+            <Button
+              icon="download"
+              onClick={() =>
+                download(video, fileName(t.title, video.type.includes("mp4") ? "mp4" : "webm"))
+              }
+            >
+              Download the video
+            </Button>
+          )}
+          <Button variant="primary" onClick={() => void store()}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
 }
 
 function PipControls({ onStop }: { onStop: () => void }) {
@@ -134,14 +215,6 @@ export function Record() {
   const pipOpen = useSignal(false);
   const canPip = Boolean(docPip());
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (status.value === "recording") e.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
-
   const finish = () => void stop(title.value.trim() || "Untitled demo");
 
   const start = async () => {
@@ -186,6 +259,7 @@ export function Record() {
     shots.value = shots.value.filter((_, j) => j !== i);
   };
 
+  if (status.value === "unsaved" && take.value) return <Unsaved t={take.value} />;
   if (status.value === "idle") {
     return (
       <main class="record">
