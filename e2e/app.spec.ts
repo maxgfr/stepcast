@@ -359,7 +359,7 @@ test("the camera recorded next to the screen becomes a bubble in the MP4", async
 test("when the shared storage is full, an import says so and leaves nothing behind", async ({
   page,
 }) => {
-  // maxgfr.github.io is one origin for every project page: they share one quota.
+  // The quota is the origin's: on a github.io address, every project page shares it.
   await page.goto("./");
   const png = await page.evaluate(() => {
     const c = document.createElement("canvas");

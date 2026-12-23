@@ -168,7 +168,7 @@ export async function publishGist(
         files: {
           [FILE]: { content: bundle },
           "README.md": {
-            content: `# ${title}\n\nAn interactive demo made with [stepcast](https://maxgfr.github.io/stepcast/). Open it at the link you were given; this file holds the demo's data.\n`,
+            content: `# ${title}\n\nAn interactive demo made with [stepcast](https://stepcast.maxgfr.fr/). Open it at the link you were given; this file holds the demo's data.\n`,
           },
         },
       }),

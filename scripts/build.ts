@@ -1,6 +1,6 @@
 /**
  * Production build: Bun.build on index.html with hashed chunks and relative
- * paths (the site lives under /stepcast/), a CSP injected into the page, the
+ * paths (it works at the root of its domain and from a folder), a CSP injected into the page, the
  * standalone player (inlined into exported HTML files) built on its own, and
  * schema.json generated from the demo schema.
  *
@@ -84,7 +84,8 @@ export function auditHtml(html: string, page = "index.html"): void {
   for (const m of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
     const url = m[1] ?? "";
     if (/^(?:[a-z]+:)?\/\//i.test(url)) fail(`external URL in ${page}: ${url}`);
-    if (url.startsWith("/")) fail(`absolute path in ${page} (breaks the /stepcast/ base): ${url}`);
+    if (url.startsWith("/"))
+      fail(`absolute path in ${page} (breaks a copy served from a folder): ${url}`);
   }
 }
 

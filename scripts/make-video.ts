@@ -26,7 +26,7 @@ await mkdir(TMP, { recursive: true });
 await mkdir(join(ROOT, "public/media"), { recursive: true });
 
 const server = serveApp({ port: 4176, dir: join(ROOT, "dist") });
-const APP = `http://localhost:${server.port}/stepcast/`;
+const APP = `http://localhost:${server.port}/`;
 
 /** A visible cursor and click ripple, drawn in every page (videos have no cursor). */
 const CURSOR = `(() => {
@@ -267,7 +267,7 @@ try {
   await card(
     "outro.png",
     "Make yours in a minute",
-    "maxgfr.github.io/stepcast · free, open source, nothing uploaded",
+    "stepcast.maxgfr.fr · free, open source, nothing uploaded",
   );
   await cards.close();
 

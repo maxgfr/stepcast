@@ -7,8 +7,8 @@ a zoom on small targets, blurs over personal data, and replacements for text on 
 anything by hand, then share a link. It is frontend only: no account, no server, nothing
 uploaded.
 
-**→ [maxgfr.github.io/stepcast](https://maxgfr.github.io/stepcast/)** ·
-**[▶ the 1-minute video](https://maxgfr.github.io/stepcast/media/stepcast-demo.mp4)** (a real session:
+**→ [stepcast.maxgfr.fr](https://stepcast.maxgfr.fr/)** ·
+**[▶ the 1-minute video](https://stepcast.maxgfr.fr/media/stepcast-demo.mp4)** (a real session:
 recording a to-do app, AI mode with Claude, review, share)
 
 ![A stepcast tour of stepcast](docs/demo.gif)
@@ -57,8 +57,8 @@ change step. In the player: `→`, `Space` or `Enter` for the next step, `←` t
 
 ## For AI agents
 
-The demo format is plain JSON with a published [JSON Schema](https://maxgfr.github.io/stepcast/schema.json),
-described in [llms.txt](https://maxgfr.github.io/stepcast/llms.txt). An agent can write a demo
+The demo format is plain JSON with a published [JSON Schema](https://stepcast.maxgfr.fr/schema.json),
+described in [llms.txt](https://stepcast.maxgfr.fr/llms.txt). An agent can write a demo
 (screenshots as `data:` URLs, boxes normalized to 0–1), and the user opens it with **Open a
 stepcast file** to review, polish and share it.
 
@@ -76,7 +76,7 @@ stepcast file** to review, polish and share it.
 
 ```bash
 bun install
-bun run dev        # http://localhost:5173/stepcast/, rebuilt on change
+bun run dev        # http://localhost:5173/, rebuilt on change
 bun run test       # unit tests
 bun run test:e2e   # Playwright: record with a fake screen, AI mode against a mocked model, share, export
 bun run lint && bun run typecheck

@@ -18,7 +18,7 @@ const ROOT = resolve(import.meta.dir, "..");
 const W = 1280;
 const H = 800;
 const server = serveApp({ port: 4174, dir: join(ROOT, "dist") });
-const BASE = `http://localhost:${server.port}/stepcast/`;
+const BASE = `http://localhost:${server.port}/`;
 
 const browser = await chromium.launch({
   args: [
@@ -197,7 +197,7 @@ const res = parseDemo({
     title: "Make your first demo",
     body: "It takes a minute, and nothing leaves your browser.",
     ctaLabel: "Record a demo",
-    ctaUrl: "https://maxgfr.github.io/stepcast/#/record",
+    ctaUrl: "https://stepcast.maxgfr.fr/#/record",
   },
   steps: shots.map((s, i) => ({
     image: `i${i}`,

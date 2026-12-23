@@ -1,12 +1,12 @@
 # stepcast
 
-> stepcast turns a screen recording into an interactive, click-through product demo (like Storylane or Arcade). It runs entirely in the browser at https://maxgfr.github.io/stepcast/ — no server, no account. This file tells AI agents how to read and write stepcast demos.
+> stepcast turns a screen recording into an interactive, click-through product demo (like Storylane or Arcade). It runs entirely in the browser at https://stepcast.maxgfr.fr/ — no server, no account. This file tells AI agents how to read and write stepcast demos.
 
 ## What a demo is
 
 A demo is one JSON document: a list of steps, each showing one screenshot with
 a hotspot to click, a tooltip, and optional zoom, highlights, blurs and text
-replacements. The JSON Schema is at https://maxgfr.github.io/stepcast/schema.json
+replacements. The JSON Schema is at https://stepcast.maxgfr.fr/schema.json
 
 Every box is `{ "x", "y", "w", "h" }` normalized to the screenshot: 0–1, origin
 at the top-left corner, `x`/`y` being the box's top-left corner.
@@ -71,7 +71,7 @@ screenshots can be pasted into any chat app, and the JSON answer pasted back.
 
 ## Share links
 
-`https://maxgfr.github.io/stepcast/#/play/<bundle>` plays a demo carried in the
+`https://stepcast.maxgfr.fr/#/play/<bundle>` plays a demo carried in the
 link. The bundle is `"SCB1"`, a little-endian u32 manifest length, the manifest
 JSON (`{ demo, assets: [{ key, type, size }] }`), then the image bytes back to
 back; the whole buffer is compressed with deflate-raw and encoded as base64url.

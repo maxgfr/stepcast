@@ -119,8 +119,8 @@ export async function removeProject(id: string): Promise<void> {
 }
 
 /**
- * A project is written blob by blob: when one fails (the storage of
- * maxgfr.github.io is shared by every site on it, and may be full), the ones
+ * A project is written blob by blob: when one fails (the origin's storage has
+ * one quota for all that is on it, and may be full), the ones
  * already written are removed rather than left with no project to find them.
  */
 async function discardOnFailure(id: string, make: () => Promise<string>): Promise<string> {
@@ -208,7 +208,7 @@ export async function addFrames(frames: CapturedFrame[]): Promise<Frame[]> {
 
 // --- Saving ---------------------------------------------------------------
 
-/** The origin's quota, shared by every site of maxgfr.github.io, is used up. */
+/** The origin's quota, shared by all that is on it, is used up. */
 const storageFull = (err: unknown): boolean =>
   err instanceof DOMException && err.name === "QuotaExceededError";
 

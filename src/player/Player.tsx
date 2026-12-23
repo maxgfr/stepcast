@@ -70,7 +70,7 @@ function Framed({
   );
 }
 
-const BRAND_URL = "https://maxgfr.github.io/stepcast/";
+const BRAND_URL = "https://stepcast.maxgfr.fr/";
 
 /** Where the tooltip goes when the step says "auto". */
 const overlap = (a: Box, b: Box) =>

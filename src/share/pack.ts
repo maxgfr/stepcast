@@ -78,7 +78,7 @@ export function appUrl(): string {
     location.protocol === "blob:" ||
     location.protocol === "file:"
   ) {
-    return "https://maxgfr.github.io/stepcast/";
+    return "https://stepcast.maxgfr.fr/";
   }
   return `${location.origin}${location.pathname}`;
 }
