@@ -41,8 +41,25 @@ export interface TourOptions {
 
 const MOVE = 0.8;
 
+/** Scripts written without spaces between words. */
+const NO_SPACES =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/** The words of a run without spaces, each with the punctuation that follows it. */
+function wordsWithin(run: string): string[] {
+  const out: string[] = [];
+  for (const s of new Intl.Segmenter(undefined, { granularity: "word" }).segment(run)) {
+    if (s.isWordLike || out.length === 0) out.push(s.segment);
+    else out[out.length - 1] += s.segment;
+  }
+  return out;
+}
+
 function words(s: string): number {
-  return s.trim() ? s.trim().split(/\s+/).length : 0;
+  return s
+    .split(/\s+/)
+    .filter(Boolean)
+    .reduce((n, run) => n + (NO_SPACES.test(run) ? wordsWithin(run).length : 1), 0);
 }
 
 export function timeline(demo: Demo): { shots: Shot[]; duration: number } {
@@ -118,16 +135,25 @@ const center = (b: Box | null) =>
   b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: 0.5, y: 0.62 };
 const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
+export function wrap(
+  ctx: Pick<CanvasRenderingContext2D, "measureText">,
+  text: string,
+  max: number,
+): string[] {
   const lines: string[] = [];
+  const wide = (s: string) => ctx.measureText(s).width > max;
   for (const para of text.split("\n")) {
     let line = "";
-    for (const word of para.split(/\s+/).filter(Boolean)) {
-      const next = line ? `${line} ${word}` : word;
-      if (ctx.measureText(next).width > max && line) {
-        lines.push(line);
-        line = word;
-      } else line = next;
+    for (const run of para.split(/\s+/).filter(Boolean)) {
+      // A run too long for a line is cut anywhere; Japanese or Thai between two words.
+      const parts = NO_SPACES.test(run) ? wordsWithin(run) : wide(run) ? [...run] : [run];
+      for (const [i, part] of parts.entries()) {
+        const next = line ? `${line}${i ? "" : " "}${part}` : part;
+        if (wide(next) && line) {
+          lines.push(line);
+          line = part;
+        } else line = next;
+      }
     }
     if (line) lines.push(line);
   }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { toWebVtt } from "llm-connect";
 import { parseDemo } from "../model/demo";
-import { subtitleCues, timeline } from "./tour";
+import * as tour from "./tour";
+
+const { subtitleCues, timeline } = tour;
 
 function demo(input: unknown) {
   const res = parseDemo(input);
@@ -26,5 +28,26 @@ describe("subtitleCues", () => {
     expect(cues[0]?.start).toBeCloseTo((first?.start ?? 0) + 0.8);
     expect(cues[0]?.end).toBeCloseTo((first?.start ?? 0) + (first?.duration ?? 0));
     expect(toWebVtt({ segments: cues })).toStartWith("WEBVTT\n\n00:00:03.400 --> ");
+  });
+});
+
+describe("languages written without spaces", () => {
+  const text = "設定ページを開いて、請求書の一覧から先月の請求書をダウンロードします。";
+
+  it("gives a long sentence the time it takes to read", () => {
+    const steps = [{ image: "a", body: text }];
+    const shot = timeline(demo({ steps })).shots[0];
+    expect(shot?.duration).toBeGreaterThan(5);
+  });
+
+  it("wraps it instead of running off the picture", () => {
+    const ctx = { measureText: (s: string) => ({ width: [...s].length }) as TextMetrics };
+    const lines = tour.wrap(ctx, text, 12);
+    expect(Math.max(...lines.map((l) => [...l].length))).toBeLessThanOrEqual(12);
+    expect(lines.join("")).toBe(text);
+    expect(tour.wrap(ctx, "Open https://example.com/a/very/long/path now", 12)[0]).toBe(
+      "Open https:/",
+    );
+    expect(tour.wrap(ctx, "Open the page", 9)).toEqual(["Open the", "page"]);
   });
 });
