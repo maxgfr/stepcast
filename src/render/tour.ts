@@ -145,8 +145,9 @@ export function wrap(
   for (const para of text.split("\n")) {
     let line = "";
     for (const run of para.split(/\s+/).filter(Boolean)) {
-      // A run too long for a line is cut anywhere; Japanese or Thai between two words.
-      const parts = NO_SPACES.test(run) ? wordsWithin(run) : wide(run) ? [...run] : [run];
+      // Japanese or Thai is cut between two words; a word too long for a line, anywhere.
+      const words = NO_SPACES.test(run) ? wordsWithin(run) : [run];
+      const parts = words.flatMap((w) => (wide(w) ? [...w] : [w]));
       for (const [i, part] of parts.entries()) {
         const next = line ? `${line}${i ? "" : " "}${part}` : part;
         if (wide(next) && line) {

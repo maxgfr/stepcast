@@ -49,5 +49,10 @@ describe("languages written without spaces", () => {
       "Open https:/",
     );
     expect(tour.wrap(ctx, "Open the page", 9)).toEqual(["Open the", "page"]);
+    // A long Latin word inside a Japanese sentence.
+    const mixed = `設定${"a".repeat(90)}を開く`;
+    const cut = tour.wrap(ctx, mixed, 12);
+    expect(Math.max(...cut.map((l) => [...l].length))).toBeLessThanOrEqual(12);
+    expect(cut.join("")).toBe(mixed);
   });
 });
