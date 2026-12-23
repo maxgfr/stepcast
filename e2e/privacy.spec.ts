@@ -143,3 +143,29 @@ for (const missing of [[], ["filter"], ["filter", "OffscreenCanvas"]]) {
     }
   });
 }
+
+test("a Gist cancelled while the demo is being packed is not published", async ({ page }) => {
+  let sent = 0;
+  await page.route("https://api.github.com/gists", (r) => {
+    sent++;
+    return r.fulfill({ status: 201, json: { id: "0123456789abcdef0123" } });
+  });
+  await openNoise(page);
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByLabel("GitHub token").fill("ghp_test");
+  // The picture takes its time to encode.
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      (window as unknown as { finish: () => void }).finish = () => encode.apply(this, args);
+    };
+  });
+  await page.getByRole("button", { name: "Publish" }).click();
+  await page.waitForFunction(() => "finish" in window);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.evaluate(() => (window as unknown as { finish: () => void }).finish());
+  await expect(page.getByText("Cancelled.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();
+  await expect(page.getByLabel("Gist link")).toHaveCount(0);
+  expect(sent).toBe(0);
+});

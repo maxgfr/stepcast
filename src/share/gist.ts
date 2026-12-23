@@ -124,28 +124,43 @@ async function failure(res: Response): Promise<Error> {
   return new Error(msg);
 }
 
-export async function publishGist(token: string, bundle: string, title: string): Promise<string> {
-  const res = await fetch(`${API}/gists`, {
-    method: "POST",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      description: `stepcast demo: ${title}`,
-      public: false,
-      files: {
-        [FILE]: { content: bundle },
-        "README.md": {
-          content: `# ${title}\n\nAn interactive demo made with [stepcast](https://maxgfr.github.io/stepcast/). Open it at the link you were given; this file holds the demo's data.\n`,
-        },
+export async function publishGist(
+  token: string,
+  bundle: string,
+  title: string,
+  signal: AbortSignal,
+): Promise<string> {
+  signal.throwIfAborted();
+  try {
+    const res = await fetch(`${API}/gists`, {
+      method: "POST",
+      signal,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
       },
-    }),
-  });
-  if (!res.ok) throw await failure(res);
-  const gist = (await res.json()) as { id: string };
-  return gist.id;
+      body: JSON.stringify({
+        description: `stepcast demo: ${title}`,
+        public: false,
+        files: {
+          [FILE]: { content: bundle },
+          "README.md": {
+            content: `# ${title}\n\nAn interactive demo made with [stepcast](https://maxgfr.github.io/stepcast/). Open it at the link you were given; this file holds the demo's data.\n`,
+          },
+        },
+      }),
+    });
+    if (!res.ok) throw await failure(res);
+    const gist = (await res.json()) as { id: string };
+    return gist.id;
+  } catch (err) {
+    if (!signal.aborted) throw err;
+    // Stopped on its way: whether GitHub received all of it cannot be known from here.
+    throw new Error(
+      "Cancelled during the upload: GitHub may already have the Gist. Look at gist.github.com, and delete it there if so.",
+    );
+  }
 }
 
 export async function fetchGist(id: string): Promise<string> {

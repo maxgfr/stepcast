@@ -92,6 +92,17 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
     };
   };
 
+  /** The screenshots, until Cancel: packing stops at the next one. */
+  const pictures = (signal: AbortSignal) => async (key: string) => {
+    signal.throwIfAborted();
+    return getAssetBlob(key);
+  };
+
+  const save = (signal: AbortSignal, blob: Blob, ext: string) => {
+    signal.throwIfAborted();
+    download(blob, fileName(demo.title, ext));
+  };
+
   const task = async (label: string, fn: (signal: AbortSignal) => Promise<void>) => {
     const ctrl = new AbortController();
     abort.current = ctrl;
@@ -99,6 +110,7 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
     ratio.value = 0;
     try {
       await flushSave();
+      ctrl.signal.throwIfAborted();
       await fn(ctrl.signal);
     } catch (err) {
       toast(errorText(err), "error", 7000);
@@ -108,8 +120,9 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
   };
 
   const makeLink = () =>
-    task("Packing the demo into a link…", async () => {
-      const res = await bundleForLink(demo, getAssetBlob);
+    task("Packing the demo into a link…", async (signal) => {
+      const res = await bundleForLink(demo, pictures(signal));
+      signal.throwIfAborted();
       link.value = {
         url: playLink(res.bundle),
         size: res.bundle.length,
@@ -118,7 +131,7 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
     });
 
   const makeGist = () =>
-    task("Publishing to a secret Gist…", async () => {
+    task("Publishing to a secret Gist…", async (signal) => {
       if (!token.value.trim()) throw new Error("Paste a GitHub token with the gist scope first.");
       const kept = await saveGithubToken(token.value.trim());
       saved.value = true;
@@ -129,9 +142,9 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
           7000,
         );
       }
-      const packed = await packDemo(demo, getAssetBlob);
+      const packed = await packDemo(demo, pictures(signal));
       const bundle = await encodeBundle(packed.demo, packed.blobs);
-      const id = await publishGist(token.value.trim(), bundle, demo.title);
+      const id = await publishGist(token.value.trim(), bundle, demo.title, signal);
       gist.value = gistLink(id);
     });
 
@@ -266,8 +279,8 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
                 icon="file"
                 disabled={!!busy.value}
                 onClick={() =>
-                  void task("Building the HTML file…", async () =>
-                    download(await exportHtml(demo, getAssetBlob), fileName(demo.title, "html")),
+                  void task("Building the HTML file…", async (signal) =>
+                    save(signal, await exportHtml(demo, pictures(signal)), "html"),
                   )
                 }
               >
@@ -280,15 +293,12 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
                   void task("Rendering the video…", async (signal) => {
                     const blob = await exportVideo(
                       demo,
-                      getAssetBlob,
+                      pictures(signal),
                       (r) => (ratio.value = r),
                       signal,
                       await videoOptions(),
                     );
-                    download(
-                      blob,
-                      fileName(demo.title, blob.type === "video/mp4" ? "mp4" : "webm"),
-                    );
+                    save(signal, blob, blob.type === "video/mp4" ? "mp4" : "webm");
                   })
                 }
               >
@@ -299,15 +309,16 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
                 disabled={!!busy.value}
                 onClick={() =>
                   void task("Rendering the GIF…", async (signal) =>
-                    download(
+                    save(
+                      signal,
                       await exportGif(
                         demo,
-                        getAssetBlob,
+                        pictures(signal),
                         (r) => (ratio.value = r),
                         signal,
                         await videoOptions(),
                       ),
-                      fileName(demo.title, "gif"),
+                      "gif",
                     ),
                   )
                 }
@@ -318,8 +329,8 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
                 icon="copy"
                 disabled={!!busy.value}
                 onClick={() =>
-                  void task("Writing the JSON…", async () =>
-                    download(await exportJson(demo, getAssetBlob), fileName(demo.title, "json")),
+                  void task("Writing the JSON…", async (signal) =>
+                    save(signal, await exportJson(demo, pictures(signal)), "json"),
                   )
                 }
               >
