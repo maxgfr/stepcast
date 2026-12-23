@@ -1,13 +1,15 @@
 /**
  * Screenshots from a file instead of a live recording: a video goes through the
- * same keyframe detector (seeking every 250 ms), images are taken as they are.
+ * same keyframe detector (seeking every 200 ms), images are taken as they are.
  */
 import { blobToImage, canvasToBlob, makeCanvas } from "../render/image";
 import { KeyframeDetector, SAMPLE_WIDTH, toGray } from "./keyframes";
 import type { CapturedFrame } from "./recorder";
 
 const STEP_S = 0.2;
-const MAX_SECONDS = 20 * 60;
+/** Past this point of the video, no more screenshots than the memory can take. */
+const FREE_SECONDS = 20 * 60;
+const MAX_BYTES = 400_000_000;
 
 function once(target: EventTarget, type: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -68,12 +70,16 @@ export async function frameOf(
   return { blob, time, diff: null, pinned, width: c.width, height: c.height };
 }
 
+/**
+ * Every key screen of a video, whatever its length. A long one full of changes may hold more
+ * screenshots than the memory can: `readTo` then tells the second it stopped at.
+ */
 export async function framesFromVideo(
   file: Blob,
   onFrame: (f: CapturedFrame) => void,
   onProgress: (ratio: number) => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<{ duration: number; readTo: number | null }> {
   const { video, url, duration } = await openVideo(file);
   try {
     if (!video.videoWidth || duration <= 0)
@@ -84,10 +90,15 @@ export async function framesFromVideo(
     const ctx = small.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("Canvas 2D is not available");
     const detector = new KeyframeDetector();
-    const end = Math.min(duration, MAX_SECONDS);
+    let bytes = 0;
+    const keep = (f: CapturedFrame) => {
+      bytes += f.blob.size;
+      onFrame(f);
+    };
     const at = (t: number) => Math.min(t, Math.max(0, duration - 0.05));
-    for (let t = 0; t <= end; t += STEP_S) {
+    for (let t = 0; t <= duration; t += STEP_S) {
       if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+      if (t > FREE_SECONDS && bytes > MAX_BYTES) return { duration, readTo: t };
       await seek(video, at(t));
       ctx.drawImage(video, 0, 0, w, h);
       const hit = detector.push(toGray(ctx.getImageData(0, 0, w, h).data, w, h), w, h, t * 1000);
@@ -95,12 +106,13 @@ export async function framesFromVideo(
         // The screen just before it changed: step back one sample.
         const prev = Math.max(0, t - STEP_S);
         await seek(video, at(prev));
-        onFrame({ ...(await frameOf(video, prev, false)), diff: hit.box });
+        keep({ ...(await frameOf(video, prev, false)), diff: hit.box });
         await seek(video, at(t));
-      } else if (hit) onFrame({ ...(await frameOf(video, t, false)), diff: hit.box });
-      onProgress(Math.min(1, t / end));
+      } else if (hit) keep({ ...(await frameOf(video, t, false)), diff: hit.box });
+      onProgress(Math.min(1, t / duration));
     }
     onProgress(1);
+    return { duration, readTo: null };
   } finally {
     video.removeAttribute("src");
     video.load();

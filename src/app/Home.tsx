@@ -1,5 +1,6 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { clock } from "../ai/prompts";
 import { framesFromImages, framesFromVideo } from "../capture/import";
 import type { CapturedFrame } from "../capture/recorder";
 import { type Demo, parseDemo } from "../model/demo";
@@ -132,7 +133,7 @@ export function Home() {
     busy.value = { text: "Finding the key screens in your video…", ratio: 0 };
     const frames: CapturedFrame[] = [];
     try {
-      await framesFromVideo(
+      const { duration, readTo } = await framesFromVideo(
         file,
         (f) => frames.push(f),
         (ratio) => {
@@ -142,6 +143,12 @@ export function Home() {
       );
       if (frames.length === 0) throw new Error("No screen was found in this video.");
       const id = await createProject(file.name.replace(/\.[^.]+$/, ""), frames, file);
+      if (readTo !== null)
+        toast(
+          `The key screens stop at ${clock(readTo)} of ${clock(duration)}: more screenshots would not fit in memory. For the rest, “Add steps from screenshots” takes any frame of the video.`,
+          "error",
+          15_000,
+        );
       navigate(`#/edit/${id}?start=1`);
     } catch (err) {
       toast(errorText(err), "error");
