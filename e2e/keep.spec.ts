@@ -80,6 +80,25 @@ test("a recording the full storage refuses is kept, and saved once there is room
   await expect(page.getByText(/How do you want to build the demo/)).toBeVisible();
 });
 
+test("a recording whose screenshots were all removed is kept, and gives new ones", async ({
+  page,
+}) => {
+  await page.goto("./#/record");
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await page.getByRole("button", { name: "Snap step" }).first().click();
+  await expect(page.locator(".shot").first()).toBeVisible();
+  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.waitForTimeout(500);
+  const remove = page.getByRole("button", { name: "Remove screenshot" });
+  while (await remove.count()) await remove.first().click();
+  await page.getByRole("button", { name: /Stop/ }).click();
+  await expect(page.getByText("the recording is kept")).toBeVisible();
+  await page.getByRole("button", { name: "Pick screenshots" }).click();
+  await page.getByRole("button", { name: "Use this frame" }).click();
+  await expect(page.locator(".step-item")).toHaveCount(1);
+});
+
 test("edits the full storage refuses are not dropped by opening another demo", async ({ page }) => {
   await openDemo(page);
   await title(page).fill("The other one");

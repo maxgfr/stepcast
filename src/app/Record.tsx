@@ -83,7 +83,7 @@ async function stop(title: string): Promise<void> {
       cam?.stop().catch(() => null) ?? null,
     ]);
     const frames = shots.value;
-    if (frames.length === 0) {
+    if (frames.length === 0 && !video?.size) {
       toast("Nothing was captured. Try again, and click through a few screens.", "error");
       status.value = "idle";
       return;
@@ -104,7 +104,13 @@ async function store(): Promise<void> {
   try {
     const id = await createProject(t.title, t.frames, t.video, false, { camera: t.camera });
     forget();
-    navigate(`#/edit/${id}?start=1`);
+    navigate(`#/edit/${id}${t.frames.length ? "?start=1" : ""}`);
+    if (!t.frames.length)
+      toast(
+        "No screenshot was left, but the recording is kept: “Pick screenshots” takes them from it.",
+        "info",
+        10_000,
+      );
   } catch (err) {
     takeError.value = errorText(err);
     status.value = "unsaved";
