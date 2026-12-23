@@ -6,6 +6,8 @@ import { frameOf, seek, videoDuration } from "../../capture/import";
 import {
   ACTIONS,
   type Frame,
+  mergeDemo,
+  mergeStep,
   newId,
   newStep,
   PLACEMENTS,
@@ -35,7 +37,16 @@ import {
   updateStep,
 } from "../state";
 import { Button, errorText, Field, Icon, IconButton, Modal, toast } from "../ui";
-import { layersOf, removeLayer, Stage, selectedLayer, TOOLS, tool } from "./Stage";
+import {
+  layersOf,
+  removeLayer,
+  Stage,
+  sameLayer,
+  selectedLayer,
+  setLayerBox,
+  TOOLS,
+  tool,
+} from "./Stage";
 
 function StepList({ onAdd }: { onAdd: () => void }) {
   const steps = project.value?.demo.steps ?? [];
@@ -238,7 +249,7 @@ function Refine({ step }: { step: Step }) {
       const { matchEditColors } = await import("../../render/image");
       const next = await refineStep(settings, brief.value, step, assetUrl(step.image), text.value);
       const colored = await matchEditColors(next, assetUrl(step.image));
-      updateStep(step.id, () => colored);
+      updateStep(step.id, (s) => mergeStep(s, step, colored));
       text.value = "";
       toast("Step updated.", "success");
     } catch (err) {
@@ -346,10 +357,13 @@ function DemoLanguage() {
     busy.value = true;
     try {
       const { translateDemo } = await import("../../ai/run");
+      const id = project.value?.id;
       const current = project.value?.demo;
       if (!current) return;
       const next = await translateDemo(settings, current, current.language);
-      updateDemo(() => next);
+      // Another demo may be open by now.
+      if (project.value?.id !== id) return;
+      updateDemo((x) => mergeDemo(x, current, next));
       toast(`Translated into ${languageName(current.language)}.`, "success");
     } catch (err) {
       toast(errorText(err), "error", 7000);
@@ -815,6 +829,13 @@ function ModeChooser({
   );
 }
 
+const ARROWS: Record<string, [number, number] | undefined> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
 export function Editor({ id, start }: { id: string; start: boolean }) {
   const loading = useSignal(true);
   const panel = useSignal<"ai" | "share" | "frames" | "preview" | "choose" | null>(null);
@@ -858,6 +879,22 @@ export function Editor({ id, start }: { id: string; start: boolean }) {
       if (e.key === "Escape") {
         tool.value = "select";
         selectedLayer.value = null;
+        return;
+      }
+      const [dx, dy] = ARROWS[e.key] ?? [0, 0];
+      const picked = selectedLayer.value;
+      const layer = step && layersOf(step).find((l) => sameLayer(l.ref, picked));
+      if (step && layer && (dx || dy) && !mod && !e.altKey) {
+        e.preventDefault();
+        const by = e.shiftKey ? 0.025 : 0.0025;
+        const { box } = layer;
+        const x = Math.min(1 - box.w, Math.max(0, box.x + dx * by));
+        const y = Math.min(1 - box.h, Math.max(0, box.y + dy * by));
+        updateStep(
+          step.id,
+          (s) => setLayerBox(s, layer.ref, { ...box, x, y }),
+          `nudge:${layer.ref.kind}:${layer.ref.index}`,
+        );
         return;
       }
       if (!mod) {
@@ -962,7 +999,7 @@ export function Editor({ id, start }: { id: string; start: boolean }) {
               <Stage step={step} />
               <p class="muted small center">
                 {tool.value === "select"
-                  ? "Click a box to select it, drag to move, corners to resize. Delete removes it."
+                  ? "Click a box to select it, drag to move, corners to resize. Arrow keys nudge it (Shift for more), Delete removes it."
                   : `Drag on the screenshot to draw a ${TOOLS.find((t) => t.id === tool.value)?.label.toLowerCase()} box.`}
               </p>
             </>

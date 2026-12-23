@@ -442,6 +442,8 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     void loadLlmSettings();
+    // Leaving the editor drops the request: its answer must not land on another demo.
+    return () => abort.current?.abort();
   }, []);
   useEffect(() => {
     if (view.value !== "running") return;
@@ -471,6 +473,7 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
         (p) => (progress.value = p.message),
         ctrl.signal,
       );
+      ctrl.signal.throwIfAborted();
       await applyResult(res.steps, res.answer, keep.value);
       toast(`Demo ready: ${res.steps.length} steps. Review them, then share.`, "success", 6000);
       onClose();

@@ -115,7 +115,7 @@ function addLayer(step: Step, kind: LayerKind, box: Box): { step: Step; ref: Lay
   }
 }
 
-const same = (a: LayerRef | null, b: LayerRef | null) =>
+export const sameLayer = (a: LayerRef | null, b: LayerRef | null) =>
   !!a && !!b && a.kind === b.kind && a.index === b.index;
 
 type Drag =
@@ -146,12 +146,12 @@ export function Stage({ step }: { step: Step }) {
     const handle = target.dataset.corner as "nw" | "ne" | "sw" | "se" | undefined;
     const layerEl = target.closest<HTMLElement>("[data-layer]");
     if (handle && layerEl && selectedLayer.value) {
-      const l = layersOf(step).find((x) => same(x.ref, selectedLayer.value));
+      const l = layersOf(step).find((x) => sameLayer(x.ref, selectedLayer.value));
       if (l) setDrag({ mode: "resize", ref: l.ref, corner: handle, start: l.box });
     } else if (layerEl && t === "select") {
       const [kind, index] = (layerEl.dataset.layer as string).split(":");
       const lref = { kind: kind as LayerKind, index: Number(index) };
-      const l = layersOf(step).find((x) => same(x.ref, lref));
+      const l = layersOf(step).find((x) => sameLayer(x.ref, lref));
       selectedLayer.value = lref;
       if (l) setDrag({ mode: "move", ref: lref, x0: p.x, y0: p.y, start: l.box });
     } else if (t !== "select") {
@@ -247,7 +247,7 @@ export function Stage({ step }: { step: Step }) {
       >
         <StepImage src={src} step={step} onSize={(w, h) => setAspect(w / h)} />
         {layers.map(({ ref: l, box, label }) => {
-          const isSel = same(l, sel);
+          const isSel = sameLayer(l, sel);
           return (
             <div
               key={`${l.kind}:${l.index}`}

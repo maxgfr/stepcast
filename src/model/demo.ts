@@ -115,6 +115,29 @@ export function clampBox<T extends Box>(b: T, min = 0.01): T {
   return { ...b, x: Math.min(x, 1 - w), y: Math.min(y, 1 - h), w, h };
 }
 
+/** `got` was made from `sent`; a field changed in `now` meanwhile keeps the change. */
+function mergeFields<T extends object>(now: T, sent: T, got: T): T {
+  const out = { ...now };
+  for (const key of Object.keys(got) as (keyof T)[]) {
+    if (now[key] === sent[key]) out[key] = got[key];
+  }
+  return out;
+}
+
+/** The answer to a request that took a while, over the demo as it is now. */
+export function mergeStep(now: Step, sent: Step, got: Step): Step {
+  return mergeFields(now, sent, got);
+}
+
+export function mergeDemo(now: Demo, sent: Demo, got: Demo): Demo {
+  const steps = now.steps.map((s) => {
+    const before = sent.steps.find((x) => x.id === s.id);
+    const after = got.steps.find((x) => x.id === s.id);
+    return before && after ? mergeStep(s, before, after) : s;
+  });
+  return { ...mergeFields(now, sent, got), steps };
+}
+
 let counter = 0;
 export function newId(prefix = "s"): string {
   counter = (counter + 1) % 1_000_000;
