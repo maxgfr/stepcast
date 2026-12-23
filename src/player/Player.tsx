@@ -278,7 +278,11 @@ export function Player({
     setPhase(demo.intro ? "intro" : "step");
   };
 
-  useEffect(() => {
+  // Listening from the moment a step shows, always with its own `go`: effects run a frame or more
+  // later, and a key pressed meanwhile was lost.
+  const latest = useRef(go);
+  latest.current = go;
+  useLayoutEffect(() => {
     const target: HTMLElement | Window | null = mode === "full" ? window : root.current;
     if (!target) return;
     const onKey = (ev: Event) => {
@@ -289,15 +293,15 @@ export function Player({
       if (k === "ArrowRight" || k === " " || k === "Enter") {
         if (k !== "ArrowRight" && (e.target as HTMLElement)?.closest?.("a, button")) return;
         e.preventDefault();
-        go(1);
+        latest.current(1);
       } else if (k === "ArrowLeft") {
         e.preventDefault();
-        go(-1);
+        latest.current(-1);
       }
     };
     target.addEventListener("keydown", onKey);
     return () => target.removeEventListener("keydown", onKey);
-  }, [go, mode]);
+  }, [mode]);
 
   useEffect(() => {
     const el = root.current;

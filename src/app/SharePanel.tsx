@@ -67,11 +67,13 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
   const bubble = useSignal(true);
   const corner = useSignal<BubbleCorner>("bottom-right");
   const abort = useRef<AbortController | null>(null);
+  /** A token typed before the saved one was read must stay. */
+  const typed = useRef(false);
   const p = project.value;
 
   useEffect(() => {
     void loadGithubToken().then((t) => {
-      token.value = t;
+      if (!typed.current) token.value = t;
       saved.value = !!t;
     });
   }, []);
@@ -213,7 +215,10 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
                   placeholder="ghp_… or github_pat_…"
                   autoComplete="off"
                   value={token.value}
-                  onInput={(e) => (token.value = e.currentTarget.value)}
+                  onInput={(e) => {
+                    typed.current = true;
+                    token.value = e.currentTarget.value;
+                  }}
                   aria-label="GitHub token"
                 />
                 <Button onClick={() => void makeGist()} disabled={!!busy.value}>

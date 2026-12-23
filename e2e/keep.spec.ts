@@ -271,3 +271,26 @@ test("on a phone nothing runs off the screen, and fields do not zoom the page", 
   expect(await small()).toEqual([]);
   await context.close();
 });
+
+test("a token typed before the saved one is read stays, and publishes", async ({ page }) => {
+  // The browser takes its time to answer whether an older version left a token.
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args: [string, number?]) {
+      if (args[0] !== "stepcast-vault") return open.apply(this, args);
+      const request = {} as { onerror?: () => void };
+      (window as unknown as { answer: () => void }).answer = () => request.onerror?.();
+      return request as unknown as IDBOpenDBRequest;
+    };
+  });
+  await page.route("https://api.github.com/gists", (r) =>
+    r.fulfill({ status: 201, json: { id: "0123456789abcdef0123" } }),
+  );
+  await openDemo(page);
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByLabel("GitHub token").fill("ghp_test");
+  await page.waitForFunction(() => "answer" in window);
+  await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByLabel("Gist link")).toHaveValue(/0123456789abcdef0123/);
+});
