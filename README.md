@@ -52,7 +52,7 @@ recording a to-do app, AI mode with Claude, review, share)
 | Storage    | Projects, screenshots and recordings live in IndexedDB, in your browser only. Undo and redo for every edit.                                                                                                                                                                                                                                                                                                                                                 |
 
 Shortcuts in the editor: `V` select, `H` hotspot, `Z` zoom, `L` highlight, `B` blur, `T` replace
-text, `Delete` removes the selected box, `Esc` deselects, `⌘Z` / `⇧⌘Z` undo and redo, `↑` `↓`
+text, arrow keys nudge the selected box (`Shift` for more), `Delete` removes it, `Esc` deselects, `⌘Z` / `⇧⌘Z` undo and redo, `↑` `↓`
 change step. In the player: `→`, `Space` or `Enter` for the next step, `←` to go back.
 
 ## For AI agents
@@ -69,7 +69,8 @@ stepcast file** to review, polish and share it.
   publish a Gist) and to local model servers.
 - Recordings and screenshots never leave the device, except the screenshots you send to the AI
   provider you chose, and what you choose to share.
-- Blurs and text replacements are baked into the images of every share link, Gist and export.
+- Blurs and text replacements are baked into the images of every share link, Gist and export,
+  except the project JSON: it stays editable, so it holds the original screenshots.
 
 ## Develop
 

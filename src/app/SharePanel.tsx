@@ -380,7 +380,8 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
               <a href="./schema.json" target="_blank" rel="noopener">
                 documented schema
               </a>
-              , so an AI agent can write or edit demos too.
+              , so an AI agent can write or edit demos too. It also holds the original screenshots,
+              with what the blurs and replacements cover: keep it for yourself.
             </p>
           </section>
 
