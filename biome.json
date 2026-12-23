@@ -13,7 +13,8 @@
       "!playwright-report",
       "!public/models.json",
       "!public/move.html",
-      "!public/examples"
+      "!public/examples",
+      "!public/about"
     ]
   },
   "formatter": {

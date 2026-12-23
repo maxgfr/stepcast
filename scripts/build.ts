@@ -28,18 +28,12 @@ export const CSP = [
   "form-action 'none'",
 ].join("; ");
 
-const DESCRIPTION =
-  "Record your screen and let AI turn it into an interactive, click-through product demo: hotspots, tooltips, zooms and blurs. Frontend only, nothing uploaded.";
-
 function headInject(): string {
   return [
     `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`,
     `<meta name="referrer" content="no-referrer" />`,
     `<meta name="color-scheme" content="light dark" />`,
     `<meta name="theme-color" content="#6d5efc" />`,
-    `<meta name="description" content="${DESCRIPTION}" />`,
-    `<meta property="og:title" content="stepcast" />`,
-    `<meta property="og:description" content="${DESCRIPTION}" />`,
     `<link rel="icon" href="./icon.svg" type="image/svg+xml" />`,
     // iOS does not take an SVG for the home screen.
     `<link rel="apple-touch-icon" href="./apple-touch-icon.png" />`,
@@ -72,16 +66,24 @@ function assertOk(result: Awaited<ReturnType<typeof Bun.build>>, what: string): 
   }
 }
 
+/** The page's own address, the only absolute one its links may name. */
+const CANONICAL = /<link rel="canonical" href="https:\/\/stepcast\.maxgfr\.fr\/[^"]*"/g;
+
 /** Throws if the HTML has an inline script, inline handler, inline style or external URL. */
 export function auditHtml(html: string, page = "index.html"): void {
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const attrs = m[1] ?? "";
     const body = (m[2] ?? "").trim();
+    // A description for search engines: data, which no browser runs. It must be valid JSON.
+    if (attrs.trim() === 'type="application/ld+json"') {
+      JSON.parse(body);
+      continue;
+    }
     if (!/\bsrc\s*=/.test(attrs) || body.length > 0) fail(`inline <script> found in ${page}`);
   }
   if (/\son[a-z]+\s*=/i.test(html)) fail(`inline event handler found in ${page}`);
   if (/<style\b/i.test(html)) fail(`inline <style> found in ${page}`);
-  for (const m of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
+  for (const m of html.replace(CANONICAL, "").matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
     const url = m[1] ?? "";
     if (/^(?:[a-z]+:)?\/\//i.test(url)) fail(`external URL in ${page}: ${url}`);
     if (url.startsWith("/"))

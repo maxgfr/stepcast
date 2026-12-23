@@ -70,7 +70,7 @@ function App() {
       <footer class="footer">
         <span>
           stepcast runs entirely in your browser. Recordings and keys stay on this device; AI calls
-          go straight to the provider you choose.
+          go straight to the provider you choose. <a href="./about/">About stepcast</a>
         </span>
         <a href="https://github.com/maxgfr/stepcast" target="_blank" rel="noopener noreferrer">
           MIT · GitHub
