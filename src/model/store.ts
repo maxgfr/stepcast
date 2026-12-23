@@ -103,17 +103,24 @@ export async function saveProject(project: Project): Promise<void> {
   await done((await store("projects", "readwrite")).put({ ...project, updatedAt: Date.now() }));
 }
 
-/** Saves an existing project. False when it is gone, deleted in another tab: it stays deleted. */
-export async function updateProject(project: Project): Promise<boolean> {
+/**
+ * Rewrites a project from what is stored now, in one go: no other tab writes in between. Null when
+ * it is gone, deleted in another tab: it stays deleted.
+ */
+export async function updateProject(
+  id: string,
+  change: (held: Project) => Project,
+): Promise<Project | null> {
   const projects = await store("projects", "readwrite");
-  let found = false;
-  const count = projects.count(project.id);
-  count.onsuccess = () => {
-    found = count.result > 0;
-    if (found) projects.put({ ...project, updatedAt: Date.now() });
+  let stored: Project | null = null;
+  const held = projects.get(id);
+  held.onsuccess = () => {
+    if (!held.result) return;
+    stored = { ...change(held.result as Project), updatedAt: Date.now() };
+    projects.put(stored);
   };
-  await done(count);
-  return found;
+  await done(held);
+  return stored;
 }
 
 export async function putBlob(projectId: string, key: string, blob: Blob): Promise<void> {

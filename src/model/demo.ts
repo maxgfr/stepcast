@@ -5,6 +5,7 @@
  * it validates, fills defaults and clamps every box.
  */
 import { z } from "zod";
+import { same } from "./merge";
 
 export const DEMO_VERSION = 1;
 
@@ -119,7 +120,7 @@ export function clampBox<T extends Box>(b: T, min = 0.01): T {
 function mergeFields<T extends object>(now: T, sent: T, got: T): T {
   const out = { ...now };
   for (const key of Object.keys(got) as (keyof T)[]) {
-    if (now[key] === sent[key]) out[key] = got[key];
+    if (same(now[key], sent[key])) out[key] = got[key];
   }
   return out;
 }

@@ -35,6 +35,22 @@ async function openDemo(page: Page, bare = false): Promise<void> {
 
 const title = (page: Page) => page.getByLabel("Demo title");
 
+/** The projects in the browser's storage, as text. */
+const stored = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const open = indexedDB.open("stepcast");
+        open.onsuccess = () => {
+          const all = open.result.transaction("projects").objectStore("projects").getAll();
+          all.onsuccess = () => {
+            open.result.close();
+            resolve(JSON.stringify(all.result));
+          };
+        };
+      }),
+  );
+
 test("a recording the full storage refuses is kept, and saved once there is room", async ({
   page,
 }) => {
@@ -90,6 +106,68 @@ test("two tabs on one demo show each other's edits instead of undoing them", asy
   await second.reload();
   await expect(title(second)).toHaveValue("From the first tab");
   await expect(second.getByLabel("Title", { exact: true })).toHaveValue("From the second tab");
+});
+
+test("edits made in two tabs at the same moment are both kept", async ({ page, context }) => {
+  await openDemo(page);
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await expect(title(second)).toHaveValue("Mine");
+  const step = (p: Page) => p.getByLabel("Title", { exact: true });
+  await Promise.all([
+    title(page).fill("From the first tab"),
+    step(second).fill("From the second tab"),
+  ]);
+  for (const tab of [page, second]) {
+    await expect(title(tab)).toHaveValue("From the first tab");
+    await expect(step(tab)).toHaveValue("From the second tab");
+  }
+  await page.reload();
+  await expect(title(page)).toHaveValue("From the first tab");
+  await expect(step(page)).toHaveValue("From the second tab");
+
+  // The same field in both: one is kept, and it is said.
+  await Promise.all([title(page).fill("One"), title(second).fill("Two")]);
+  const said = async () =>
+    (await page.getByText("edited in another tab too").count()) +
+    (await second.getByText("edited in another tab too").count());
+  await expect.poll(said).toBe(1);
+  await expect
+    .poll(async () => (await title(page).inputValue()) === (await title(second).inputValue()))
+    .toBe(true);
+});
+
+test("an edit left by a closing tab goes next to what another tab stored since", async ({
+  page,
+}) => {
+  await openDemo(page);
+  const url = page.url();
+  await page.getByLabel("Text", { exact: true }).fill("Stored by the other tab");
+  await expect.poll(() => stored(page)).toContain("Stored by the other tab");
+  await page.goto("./#/");
+  // What the closing tab wrote: its title, and the version it was made from.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("stepcast");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const held = await new Promise<{ id: string; updatedAt: number; demo: object }>((resolve) => {
+      const all = db.transaction("projects").objectStore("projects").getAll();
+      all.onsuccess = () => resolve(all.result[0]);
+    });
+    db.close();
+    const steps = (held.demo as { steps: object[] }).steps.map((s) => ({ ...s, body: "" }));
+    const base = { ...held, demo: { ...held.demo, steps } };
+    const left = { ...base, demo: { ...base.demo, title: "Typed while closing" } };
+    localStorage.setItem(
+      `stepcast:waiting:${held.id}`,
+      JSON.stringify({ ...left, updatedAt: held.updatedAt - 1, base }),
+    );
+  });
+  await page.goto(url);
+  await page.reload();
+  await expect(title(page)).toHaveValue("Typed while closing");
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Stored by the other tab");
 });
 
 test("a demo deleted in another tab is not brought back without its pictures", async ({
