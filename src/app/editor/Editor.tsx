@@ -845,7 +845,8 @@ export function Editor({ id, start }: { id: string; start: boolean }) {
     loading.value = true;
     void openProject(id).then((ok) => {
       loading.value = false;
-      if (!ok) {
+      if (ok === "stay") navigate(`#/edit/${project.value?.id}`);
+      else if (!ok) {
         toast("This demo is not in this browser.", "error");
         navigate("#/");
       } else if (start) {

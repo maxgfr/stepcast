@@ -66,8 +66,20 @@ function forgetHistory(): void {
   historySize.value = { undo: 0, redo: 0 };
 }
 
-export async function openProject(id: string): Promise<boolean> {
-  if (project.value?.id === id) return true;
+/** False when it is not in this browser, "stay" when the open one has edits the user keeps. */
+export async function openProject(id: string): Promise<boolean | "stay"> {
+  await flushSave();
+  const open = project.value;
+  if (open?.id === id) return true;
+  if (
+    open &&
+    unsaved &&
+    saveError.value &&
+    !window.confirm(
+      `The last edits to "${open.demo.title}" are not saved: ${saveError.value} Open another demo and lose them?`,
+    )
+  )
+    return "stay";
   await recovered;
   const p = await getProject(id);
   releaseAssets();
@@ -90,6 +102,8 @@ export async function removeProject(id: string): Promise<void> {
   if (project.value?.id === id) closeProject();
   await deleteProject(id);
   channel?.postMessage(id);
+  // It may have made the room the open project was waiting for.
+  void flushSave();
 }
 
 /**

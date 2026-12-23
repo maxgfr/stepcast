@@ -80,6 +80,55 @@ test("a recording the full storage refuses is kept, and saved once there is room
   await expect(page.getByText(/How do you want to build the demo/)).toBeVisible();
 });
 
+test("edits the full storage refuses are not dropped by opening another demo", async ({ page }) => {
+  await openDemo(page);
+  await title(page).fill("The other one");
+  await expect.poll(() => stored(page)).toContain("The other one");
+  await openDemo(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function () {
+      this.transaction.abort();
+      return {} as IDBRequest<IDBValidKey>;
+    };
+    (window as unknown as { room: () => void }).room = () => {
+      IDBObjectStore.prototype.put = put;
+    };
+  });
+  await title(page).fill("Not stored yet");
+  await expect(page.getByText(/Not saved:/)).toBeVisible();
+
+  const asked: string[] = [];
+  let answer = false;
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    return answer ? d.accept() : d.dismiss();
+  });
+  const other = page.getByRole("link", { name: /The other one/ });
+  await page.getByRole("button", { name: "All demos" }).click();
+  await other.click();
+  await expect(title(page)).toHaveValue("Not stored yet");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toBeEnabled();
+  expect(asked.join()).toContain('"Not stored yet" are not saved');
+
+  // Leaving them is the user's choice.
+  answer = true;
+  await page.getByRole("button", { name: "All demos" }).click();
+  await other.click();
+  await expect(title(page)).toHaveValue("The other one");
+  expect(asked).toHaveLength(2);
+
+  // With room again, nothing is asked and nothing is lost.
+  await title(page).fill("Stored in time");
+  await expect(page.getByText(/Not saved:/)).toBeVisible();
+  await page.getByRole("button", { name: "All demos" }).click();
+  await page.evaluate(() => (window as unknown as { room: () => void }).room());
+  await page.getByRole("link", { name: /Mine/ }).click();
+  await expect(title(page)).toHaveValue("Mine");
+  expect(asked).toHaveLength(2);
+  expect(await stored(page)).toContain("Stored in time");
+});
+
 test("an edit made just before the page closes is kept", async ({ page }) => {
   await openDemo(page);
   // The edit and the reload in one go: the database has no time to answer.
