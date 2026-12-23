@@ -213,6 +213,16 @@ test("copy-paste mode builds the demo from a pasted answer", async ({ page, cont
     .fill(`Here you go:\n\`\`\`json\n${JSON.stringify(ANSWER)}\n\`\`\``);
   await page.getByRole("button", { name: "Build the demo" }).click();
   await expect(page.locator(".step-item")).toHaveCount(2);
+
+  // Asked to keep them, the steps already there stay before the new ones.
+  await page.getByLabel("Title", { exact: true }).fill("Written by hand");
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  await page.getByLabel(/Keep my 2 current steps/).check();
+  await page.getByRole("button", { name: /copy-paste/ }).click();
+  await page.getByPlaceholder(/"title"/).fill(JSON.stringify(ANSWER));
+  await page.getByRole("button", { name: "Build the demo" }).click();
+  await expect(page.locator(".step-item")).toHaveCount(4);
+  await expect(page.locator(".step-item").first()).toContainText("Written by hand");
 });
 
 test("manual mode: draw a hotspot, undo, preview", async ({ page }) => {

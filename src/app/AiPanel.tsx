@@ -301,7 +301,7 @@ function ModelSettings({ onDone }: { onDone: () => void }) {
   );
 }
 
-function PasteMode({ onDone }: { onDone: () => void }) {
+function PasteMode({ keep, onDone }: { keep: boolean; onDone: () => void }) {
   const answer = useSignal("");
   const picture = useSignal<Blob | null>(null);
   const pictureUrl = useSignal("");
@@ -347,7 +347,7 @@ function PasteMode({ onDone }: { onDone: () => void }) {
       const parsed = parseDemoAnswer(answer.value);
       const steps = stepsFromAnswer(parsed, frames);
       if (steps.length === 0) throw new Error("The answer has no step that matches the pictures.");
-      await applyResult(steps, parsed, false);
+      await applyResult(steps, parsed, keep);
       toast(`${steps.length} steps added.`, "success");
       onDone();
     } catch (err) {
@@ -497,7 +497,7 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
       wide
     >
       {view.value === "settings" && <ModelSettings onDone={() => (view.value = "brief")} />}
-      {view.value === "paste" && <PasteMode onDone={onClose} />}
+      {view.value === "paste" && <PasteMode keep={keep.value} onDone={onClose} />}
       {view.value === "running" && (
         <div class="ai-running">
           <div class="spinner" aria-hidden="true" />
