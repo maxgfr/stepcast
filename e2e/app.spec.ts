@@ -512,6 +512,32 @@ test("the Gist token is sealed at rest, and forgotten on request", async ({ page
   await expect(page.getByRole("button", { name: "Forget the token" })).toHaveCount(0);
 });
 
+test("a token the browser refuses to erase is not said to be gone", async ({ page }) => {
+  await openJsonDemo(page);
+  await mockGists(page);
+  await openShare(page);
+  await page.getByLabel("GitHub token").fill("ghp_test");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByLabel("Gist link")).toBeVisible();
+  await page.evaluate(() => {
+    const erase = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = () => {
+      throw new DOMException("Refused.", "UnknownError");
+    };
+    (window as unknown as { allow: () => void }).allow = () => {
+      IDBObjectStore.prototype.delete = erase;
+    };
+  });
+  const forget = page.getByRole("button", { name: "Forget the token" });
+  await forget.click();
+  await expect(page.getByText("may still be on this device")).toBeVisible();
+  await expect(page.getByText("is gone from this device")).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { allow: () => void }).allow());
+  await forget.click();
+  await expect(page.getByText("is gone from this device")).toBeVisible();
+  await expect(forget).toHaveCount(0);
+});
+
 test("a token sealed by an older version moves to the sealed store", async ({ page }) => {
   await openJsonDemo(page);
   const seen = await mockGists(page);

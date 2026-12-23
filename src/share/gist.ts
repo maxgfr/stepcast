@@ -11,21 +11,22 @@ const FILE = "stepcast-demo.txt";
 const TOKEN = "github-token";
 /** Before the sealed store: the key ("key") and the token sealed with it ("token"), store "kv". */
 const LEGACY_DB = "stepcast-vault";
+const SEALED_DB = "stepcast-sealed";
 
-const secrets = sealedStore({ dbName: "stepcast-sealed" });
+const secrets = sealedStore({ dbName: SEALED_DB });
 /** The token when the browser could not store it (storage full or blocked): this page only. */
 let pageToken: string | null = null;
 
-/** The legacy database, or null when there is none (opening it does not create it). */
-function openLegacy(): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
+/** A database holding tokens, or null when there is none (opening it does not create it). */
+function openTokens(name: string): Promise<IDBDatabase | null> {
+  return new Promise((resolve, reject) => {
     let fresh = false;
-    const open = indexedDB.open(LEGACY_DB);
+    const open = indexedDB.open(name);
     open.onupgradeneeded = () => {
       fresh = true;
       open.transaction?.abort();
     };
-    open.onerror = () => resolve(null);
+    open.onerror = () => (fresh ? resolve(null) : reject(open.error));
     open.onsuccess = () => {
       if (fresh || !open.result.objectStoreNames.contains("kv")) {
         open.result.close();
@@ -36,9 +37,11 @@ function openLegacy(): Promise<IDBDatabase | null> {
 }
 
 function dropLegacy(): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const req = indexedDB.deleteDatabase(LEGACY_DB);
-    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error("another tab of stepcast uses it: close it first."));
   });
 }
 
@@ -47,7 +50,7 @@ function dropLegacy(): Promise<void> {
  * and the old database removed only once the new copy is stored.
  */
 async function migrateLegacy(): Promise<string | null> {
-  const db = await openLegacy();
+  const db = await openTokens(LEGACY_DB);
   if (!db) return null;
   const rec = await new Promise<{ key?: unknown; token?: { iv: Uint8Array; data: ArrayBuffer } }>(
     (resolve) => {
@@ -75,7 +78,7 @@ async function migrateLegacy(): Promise<string | null> {
   } catch {
     return null;
   }
-  if (await secrets.set(TOKEN, token)) await dropLegacy();
+  if (await secrets.set(TOKEN, token)) await dropLegacy().catch(() => {});
   else pageToken = token;
   return token;
 }
@@ -88,7 +91,7 @@ export async function saveGithubToken(token: string): Promise<boolean> {
   }
   if ((await secrets.get(TOKEN)) === token || (await secrets.set(TOKEN, token))) {
     pageToken = null;
-    await dropLegacy();
+    await dropLegacy().catch(() => {});
     return true;
   }
   pageToken = token;
@@ -104,10 +107,29 @@ export async function loadGithubToken(): Promise<string> {
   }
 }
 
-/** Removes the token from this device: the sealed copy, any older copy, and the page's. */
+/** Whether a sealed token is still there, whatever its format. */
+async function sealedLeft(): Promise<boolean> {
+  const db = await openTokens(SEALED_DB);
+  if (!db) return false;
+  try {
+    return await new Promise((resolve, reject) => {
+      const count = db.transaction("kv").objectStore("kv").count(TOKEN);
+      count.onsuccess = () => resolve(count.result > 0);
+      count.onerror = () => reject(count.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Removes the token from this device: the page's, the sealed copy and any older one. Rejects when
+ * one is left, or may be: the sealed store keeps a failed removal to itself, so it is looked at.
+ */
 export async function forgetGithubToken(): Promise<void> {
   pageToken = null;
-  await Promise.all([secrets.delete(TOKEN).catch(() => {}), dropLegacy()]);
+  const [left] = await Promise.all([secrets.delete(TOKEN).then(sealedLeft), dropLegacy()]);
+  if (left) throw new Error("this browser refused to erase it.");
 }
 
 async function failure(res: Response): Promise<Error> {

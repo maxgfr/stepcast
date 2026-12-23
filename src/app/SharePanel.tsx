@@ -245,11 +245,19 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
                 size="sm"
                 disabled={!!busy.value}
                 onClick={() =>
-                  void forgetGithubToken().then(() => {
-                    token.value = "";
-                    saved.value = false;
-                    toast("The GitHub token is gone from this device.", "success");
-                  })
+                  void forgetGithubToken().then(
+                    () => {
+                      token.value = "";
+                      saved.value = false;
+                      toast("The GitHub token is gone from this device.", "success");
+                    },
+                    (err) =>
+                      toast(
+                        `The GitHub token may still be on this device: ${errorText(err)} You can also revoke it on GitHub.`,
+                        "error",
+                        10_000,
+                      ),
+                  )
                 }
               >
                 Forget the token
