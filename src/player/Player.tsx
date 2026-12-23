@@ -243,8 +243,18 @@ export function Player({
     if (src) new Image().src = src;
   }, [index, steps, demo.images]);
 
+  // The button that was pressed goes away with its step: the keyboard stays with the demo.
+  const moved = useRef(false);
+  useLayoutEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    if (mode !== "full" && document.activeElement === document.body)
+      root.current?.focus({ preventScroll: true });
+  }, [index, phase, mode]);
+
   const go = useCallback(
     (delta: number) => {
+      moved.current = true;
       if (phase === "intro") {
         if (delta > 0) setPhase("step");
         return;
@@ -263,6 +273,7 @@ export function Player({
   );
 
   const restart = () => {
+    moved.current = true;
     setIndex(0);
     setPhase(demo.intro ? "intro" : "step");
   };
@@ -270,10 +281,13 @@ export function Player({
   useEffect(() => {
     const target: HTMLElement | Window | null = mode === "full" ? window : root.current;
     if (!target) return;
-    const onKey = (e: Event) => {
-      const k = (e as KeyboardEvent).key;
+    const onKey = (ev: Event) => {
+      const e = ev as KeyboardEvent;
+      const k = e.key;
+      // Alt+Left is the browser's own; a link or a button answers Space and Enter itself.
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (k === "ArrowRight" || k === " " || k === "Enter") {
-        if ((e.target as HTMLElement)?.tagName === "BUTTON" && k !== "ArrowRight") return;
+        if (k !== "ArrowRight" && (e.target as HTMLElement)?.closest?.("a, button")) return;
         e.preventDefault();
         go(1);
       } else if (k === "ArrowLeft") {
@@ -411,7 +425,7 @@ export function Player({
               <div class="sc-card">
                 <h2>{demo.intro.title}</h2>
                 {demo.intro.body && <p>{demo.intro.body}</p>}
-                <button type="button" class="sc-btn sc-btn-lg" onClick={() => setPhase("step")}>
+                <button type="button" class="sc-btn sc-btn-lg" onClick={() => go(1)}>
                   {demo.intro.button || t.start}
                 </button>
               </div>
