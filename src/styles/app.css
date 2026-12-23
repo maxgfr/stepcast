@@ -1788,3 +1788,11 @@ body:has(.play-embed) {
   width: auto;
   min-width: 150px;
 }
+
+/* iOS zooms the page into a field whose text is smaller than this, and stays zoomed. */
+@media (pointer: coarse) {
+  .input,
+  .title-input {
+    font-size: 16px;
+  }
+}

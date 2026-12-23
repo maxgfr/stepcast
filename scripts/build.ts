@@ -41,6 +41,8 @@ function headInject(): string {
     `<meta property="og:title" content="stepcast" />`,
     `<meta property="og:description" content="${DESCRIPTION}" />`,
     `<link rel="icon" href="./icon.svg" type="image/svg+xml" />`,
+    // iOS does not take an SVG for the home screen.
+    `<link rel="apple-touch-icon" href="./apple-touch-icon.png" />`,
   ].join("\n    ");
 }
 
