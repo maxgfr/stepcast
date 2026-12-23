@@ -70,34 +70,32 @@ export function fitSize(w: number, h: number, max: number): { w: number; h: numb
   return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
 }
 
-function px(b: Box, w: number, h: number) {
-  return { x: b.x * w, y: b.y * h, w: b.w * w, h: b.h * h };
+/** A box in whole pixels, rounded outwards: no edge keeps a trace of what is under it. */
+function cover(b: Box, w: number, h: number) {
+  const x = Math.max(0, Math.floor(b.x * w));
+  const y = Math.max(0, Math.floor(b.y * h));
+  // 0.2 + 0.4 is a little more than 0.6: not a pixel more.
+  const end = (v: number, max: number) => Math.min(max, Math.ceil(v * max - 1e-6));
+  return { x, y, w: end(b.x + b.w, w) - x, h: end(b.y + b.h, h) - y };
 }
 
-let filterSupport: boolean | null = null;
-function supportsFilter(ctx: Canvas2D): boolean {
-  if (filterSupport === null) {
-    const before = ctx.filter;
-    ctx.filter = "blur(2px)";
-    filterSupport = ctx.filter === "blur(2px)";
-    ctx.filter = before;
-  }
-  return filterSupport;
-}
+/** Assigning `filter` proves nothing: without support it only adds a property to the object. */
+const supportsFilter = (ctx: Canvas2D): boolean => "filter" in ctx;
 
 function pixelate(
   ctx: Canvas2D,
   img: CanvasImageSource,
-  r: ReturnType<typeof px>,
+  r: ReturnType<typeof cover>,
   w: number,
   h: number,
 ) {
   const block = Math.max(6, Math.round(Math.min(r.h, r.w) / 4));
   const tw = Math.max(1, Math.ceil(r.w / block));
   const th = Math.max(1, Math.ceil(r.h / block));
-  const tiny = new OffscreenCanvas(tw, th);
-  const t = tiny.getContext("2d");
-  if (!t) return;
+  const tiny = makeCanvas(tw, th);
+  const t = ctx2d(tiny);
+  // Each block is the mean of what it covers, not one of its pixels as it was.
+  t.imageSmoothingQuality = "high";
   // Source region in image pixels: the image is drawn stretched to w×h.
   const iw = (img as HTMLImageElement).naturalWidth || (img as HTMLCanvasElement).width || w;
   const ih = (img as HTMLImageElement).naturalHeight || (img as HTMLCanvasElement).height || h;
@@ -146,11 +144,17 @@ export function drawBaked(
 ): void {
   ctx.drawImage(img, 0, 0, w, h);
   for (const red of step.redactions) {
-    const r = px(red, w, h);
+    const r = cover(red, w, h);
+    // What is hidden goes first: nothing painted after this can let it through.
+    ctx.clearRect(r.x, r.y, r.w, r.h);
     if (red.style === "solid") {
       ctx.fillStyle = "#1d1b26";
       ctx.fillRect(r.x, r.y, r.w, r.h);
-    } else if (red.style === "blur" && supportsFilter(ctx)) {
+      continue;
+    }
+    // Under a blur too: along the picture's edge, a blur is see-through.
+    pixelate(ctx, img, r, w, h);
+    if (red.style === "blur" && supportsFilter(ctx)) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(r.x, r.y, r.w, r.h);
@@ -160,13 +164,12 @@ export function drawBaked(
       ctx.drawImage(img, 0, 0, w, h);
       ctx.drawImage(ctx.canvas as CanvasImageSource, 0, 0);
       ctx.restore();
-    } else {
-      pixelate(ctx, img, r, w, h);
     }
   }
   for (const edit of step.textEdits) {
-    const r = px(edit, w, h);
+    const r = cover(edit, w, h);
     const { pad, width } = fitText(ctx, edit.text, r, Math.min(r.w * 1.8, w - r.x));
+    ctx.clearRect(r.x, r.y, width, r.h);
     ctx.fillStyle = edit.bg;
     ctx.fillRect(r.x, r.y, width, r.h);
     ctx.fillStyle = edit.color;
