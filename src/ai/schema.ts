@@ -6,7 +6,15 @@
  * optional, which strict structured-output modes ask for.
  */
 import { z } from "zod";
-import { ACTIONS, type Box, clampBox, newStep, PLACEMENTS, type Step } from "../model/demo";
+import {
+  ACTIONS,
+  type Box,
+  clampBox,
+  newStep,
+  PLACEMENTS,
+  type Redaction,
+  type Step,
+} from "../model/demo";
 
 export const GRID = 1000;
 
@@ -97,6 +105,39 @@ function usefulZoom(b: Box | null): Box | null {
   return b && b.w * b.h < 0.7 ? clampBox(b, 0.05) : null;
 }
 
+const sameSpot = (a: Box, b: GridBox) => {
+  const g = toGrid(a);
+  return g.x === b.x && g.y === b.y && g.w === b.w && g.h === b.h;
+};
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** From the weakest to the strongest. */
+const STRENGTH: Redaction["style"][] = ["blur", "pixelate", "solid"];
+
+/**
+ * An answer says where to hide, never how. A box the step already had stays exactly as it was; one
+ * that moved keeps the strongest style of those it covers, or of those that are not covered any more.
+ */
+function hide(before: Redaction[], answer: GridBox[]): Redaction[] {
+  const boxes = answer.map((g) => ({ g, box: fromGrid(g) }));
+  const left = before.filter((r) => !boxes.some(({ box }) => overlaps(r, box)));
+  return boxes.map(({ g, box }) => {
+    const kept = before.find((r) => sameSpot(r, g));
+    if (kept) return kept;
+    const under = before.filter((r) => overlaps(r, box));
+    const from = (under.length ? under : left).map((r) => STRENGTH.indexOf(r.style));
+    return { ...box, style: STRENGTH[Math.max(0, ...from)] as Redaction["style"] };
+  });
+}
+
+/** The boxes the answer left where the user had them are not to be placed again. */
+export function settleRedactions(step: Step, a: RefineAnswer): RefineAnswer {
+  const redactions = a.redactions.map((r) =>
+    step.redactions.some((x) => sameSpot(x, r)) ? { ...r, what: "" } : r,
+  );
+  return { ...a, redactions };
+}
+
 /** Applies an answer's fields to a step (new or existing). */
 export function applyFields(step: Step, a: RefineAnswer): Step {
   return {
@@ -108,7 +149,7 @@ export function applyFields(step: Step, a: RefineAnswer): Step {
     hotspot: a.hotspot ? fromGrid(a.hotspot) : null,
     zoom: usefulZoom(a.zoom ? fromGrid(a.zoom) : null),
     highlights: a.highlights.slice(0, 3).map((b) => fromGrid(b)),
-    redactions: a.redactions.map((r) => ({ ...fromGrid(r), style: "blur" as const })),
+    redactions: hide(step.redactions, a.redactions),
     textEdits: a.textEdits.map((t) => ({
       ...fromGrid(t),
       text: t.text,

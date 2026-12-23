@@ -47,6 +47,25 @@ describe("placement", () => {
     expect(out.textEdits[0]?.text).toBe("Order the t-shirts");
   });
 
+  it("keeps a hidden area it was not asked to place, and places the right one", () => {
+    const drawn = { x: 500, y: 500, w: 100, h: 50, what: "" };
+    const two = { ...step, redactions: [drawn, ...step.redactions] };
+    const t = targetsOf(two, []);
+    const boxes = [{ x: 10, y: 2, w: 80, h: 16 }];
+    const id = t.find((x) => x.kind === "redaction")?.id ?? 0;
+    expect(applyGrounding(two, t, { items: [] }).redactions).toEqual(two.redactions);
+    expect(applyGrounding(two, t, { items: [{ id, boxes }] }).redactions).toEqual([
+      drawn,
+      { x: 10, y: 2, w: 80, h: 16, what: "the email in the header" },
+    ]);
+  });
+
+  it("keeps a replaced text that does not say what it covers", () => {
+    const edit = { x: 10, y: 10, w: 100, h: 20, original: "", text: "Acme" };
+    const out = { ...step, textEdits: [edit] };
+    expect(applyGrounding(out, targetsOf(out, []), { items: [] }).textEdits).toEqual([edit]);
+  });
+
   it("drops the zoom when the target is large", () => {
     const t = targetsOf(step, []);
     const out = applyGrounding(step, t, {

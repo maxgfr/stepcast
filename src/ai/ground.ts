@@ -124,17 +124,19 @@ export function applyGrounding(a: RefineAnswer, targets: Target[], g: GroundAnsw
       return b ? [{ ...b, what: t.what }] : orig ? [orig] : [];
     });
   }
+  // One that was not asked about stays where it is.
   const reds = of("redaction");
-  if (reds.length) {
-    out.redactions = reds.flatMap((t, i) => {
-      const bs = found.get(t.id);
-      const orig = a.redactions[i];
-      return bs ? bs.map((b) => ({ ...b, what: t.what })) : orig ? [orig] : [];
-    });
-  }
-  // Text replacements apply wherever the text was found, and only there.
-  out.textEdits = of("text").flatMap((t) =>
-    (found.get(t.id) ?? []).map((b) => ({ ...b, original: t.what, text: t.to ?? "" })),
-  );
+  out.redactions = a.redactions.flatMap((r) => {
+    const bs = r.what ? found.get(reds.shift()?.id ?? 0) : undefined;
+    return bs ? bs.map((b) => ({ ...b, what: r.what })) : [r];
+  });
+  // Text replacements apply wherever the text was found, and only there. One the step already had
+  // does not say what it covers: it stays.
+  out.textEdits = [
+    ...a.textEdits.filter((t) => !t.original.trim()),
+    ...of("text").flatMap((t) =>
+      (found.get(t.id) ?? []).map((b) => ({ ...b, original: t.what, text: t.to ?? "" })),
+    ),
+  ];
   return out;
 }

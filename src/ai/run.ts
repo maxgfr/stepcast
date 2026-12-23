@@ -44,6 +44,7 @@ import {
   pickSchema,
   type RefineAnswer,
   refineSchema,
+  settleRedactions,
   stepsFromAnswer,
   stepToAnswer,
 } from "./schema";
@@ -320,7 +321,8 @@ export async function refineStep(
     "medium",
     signal,
   );
-  return applyFields(step, await placeStep(settings, answer, url, [], signal));
+  const settled = settleRedactions(step, answer);
+  return applyFields(step, await placeStep(settings, settled, url, [], signal));
 }
 
 const translateSchema = z.object({

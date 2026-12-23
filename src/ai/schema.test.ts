@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { newStep } from "../model/demo";
 import { DEFAULT_BRIEF, demoInstructions, pastePrompt, pickPrompt } from "./prompts";
 import { sampleFrames } from "./run";
+import * as schema from "./schema";
 import {
   applyFields,
   extractJson,
@@ -77,6 +78,34 @@ describe("answers", () => {
     );
     expect(step.title).toBe("Open invoices");
     expect(step.hotspot).toEqual({ x: 0.1, y: 0.05, w: 0.08, h: 0.04 });
+  });
+
+  describe("a refined step hides at least as well as before", () => {
+    const solid = { x: 0.1234567, y: 0.2, w: 0.3, h: 0.04, style: "solid" as const };
+    const pixels = { x: 0.6, y: 0.6, w: 0.2, h: 0.04, style: "pixelate" as const };
+    const step = newStep("x", { title: "Old", redactions: [solid, pixels] });
+    const sent = stepToAnswer(step);
+    const refine = (redactions: typeof sent.redactions) =>
+      applyFields(step, { ...sent, title: "New", redactions }).redactions;
+
+    it("leaves what the answer did not touch exactly as it was, in any order", () => {
+      expect(refine(sent.redactions)).toEqual([solid, pixels]);
+      expect(refine(sent.redactions.toReversed())).toEqual([pixels, solid]);
+      // And they are not sent to be placed again.
+      expect(schema.settleRedactions(step, sent).redactions.map((r) => r.what)).toEqual(["", ""]);
+    });
+
+    it("keeps the style of a box that moved, and blurs a new one", () => {
+      const [a, b] = sent.redactions as [(typeof sent.redactions)[0], (typeof sent.redactions)[0]];
+      const styles = (boxes: typeof sent.redactions) => refine(boxes).map((r) => r.style);
+      expect(styles([{ ...a, x: a.x + 5 }, b])).toEqual(["solid", "pixelate"]);
+      expect(styles([{ ...a, y: 900 }, b])).toEqual(["solid", "pixelate"]);
+      expect(styles([{ ...a, w: 800, h: 500 }])).toEqual(["solid"]);
+      expect(styles([a, b, { ...a, y: 900 }])).toEqual(["solid", "pixelate", "blur"]);
+      expect(
+        schema.settleRedactions(step, { ...sent, redactions: [{ ...a, y: 900 }] }).redactions,
+      ).toEqual([{ ...a, y: 900 }]);
+    });
   });
 
   it("reads JSON pasted from a chat app, fences and missing fields included", () => {
