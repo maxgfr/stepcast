@@ -1,0 +1,273 @@
+/** What a person made must not be lost: a full storage, a closed tab, two tabs, a slow answer. */
+import { expect, type Page, test } from "@playwright/test";
+
+const outro = { title: "Bye", ctaLabel: "Try it", ctaUrl: "https://example.com/start" };
+
+/** Opens a three-step demo written as JSON. `bare`: the last step has no picture. */
+async function openDemo(page: Page, bare = false): Promise<void> {
+  await page.goto("./");
+  const png = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 200;
+    return c.toDataURL("image/png");
+  });
+  const hotspot = { x: 0.4, y: 0.4, w: 0.2, h: 0.1 };
+  const demo = {
+    title: "Mine",
+    steps: [
+      { image: "a", title: "One", hotspot },
+      { image: "a", title: "Two", hotspot },
+      { image: bare ? "missing" : "a", title: "Three", hotspot },
+    ],
+    outro,
+    images: { a: png },
+  };
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open a stepcast file" }).click();
+  await (await chooser).setFiles({
+    name: "demo.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(demo)),
+  });
+  await expect(title(page)).toHaveValue("Mine");
+}
+
+const title = (page: Page) => page.getByLabel("Demo title");
+
+test("a recording the full storage refuses is kept, and saved once there is room", async ({
+  page,
+}) => {
+  await page.goto("./#/record");
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByText(/Recording ·/)).toBeVisible();
+  await page.getByRole("button", { name: "Snap step" }).first().click();
+  await expect(page.locator(".shot").first()).toBeVisible();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    };
+    (window as unknown as { room: () => void }).room = () => {
+      IDBObjectStore.prototype.put = put;
+    };
+  });
+  await page.getByRole("button", { name: /Stop/ }).click();
+  await expect(page.getByText("Storage for this site is full").first()).toBeVisible();
+
+  const download = page.waitForEvent("download", { timeout: 10_000 });
+  await page.getByRole("button", { name: "Download the video" }).click({ timeout: 10_000 });
+  expect((await download).suggestedFilename()).toMatch(/\.(webm|mp4)$/);
+
+  await page.evaluate(() => (window as unknown as { room: () => void }).room());
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText(/How do you want to build the demo/)).toBeVisible();
+});
+
+test("an edit made just before the page closes is kept", async ({ page }) => {
+  await openDemo(page);
+  // The edit and the reload in one go: the database has no time to answer.
+  await title(page).evaluate((el: HTMLInputElement) => {
+    el.value = "Changed at the last moment";
+    el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    location.reload();
+  });
+  await expect(title(page)).toHaveValue("Changed at the last moment");
+});
+
+test("two tabs on one demo show each other's edits instead of undoing them", async ({
+  page,
+  context,
+}) => {
+  await openDemo(page);
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await expect(title(second)).toHaveValue("Mine");
+  await title(page).fill("From the first tab");
+  await expect(title(second)).toHaveValue("From the first tab");
+  await second.getByLabel("Title", { exact: true }).fill("From the second tab");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("From the second tab");
+  await second.reload();
+  await expect(title(second)).toHaveValue("From the first tab");
+  await expect(second.getByLabel("Title", { exact: true })).toHaveValue("From the second tab");
+});
+
+test("a demo deleted in another tab is not brought back without its pictures", async ({
+  page,
+  context,
+}) => {
+  await openDemo(page);
+  const home = await context.newPage();
+  await home.goto("./");
+  home.on("dialog", (d) => void d.accept());
+  await home.getByRole("button", { name: /^Delete/ }).click();
+  await expect(home.getByText("Demos you make are saved in this browser")).toBeVisible();
+  await title(page).fill("Still typing");
+  await expect(page.getByText("deleted in another tab")).toBeVisible();
+  await home.reload();
+  await expect(home.getByText("Demos you make are saved in this browser")).toBeVisible();
+});
+
+test("a step whose picture is not in the file is said, not dropped in silence", async ({
+  page,
+}) => {
+  await openDemo(page, true);
+  await expect(page.locator(".step-item")).toHaveCount(2);
+  await expect(page.getByText("1 step was left out")).toBeVisible();
+});
+
+test("what is edited while a translation is on its way stays", async ({ page }) => {
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  let answer = () => {};
+  const edited = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  let asked = false;
+  await page.route(/models\.dev|openrouter\.ai/, (r) => r.abort());
+  await page.route("http://localhost:9999/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (req.url().endsWith("/models"))
+      return route.fulfill({ json: { data: [{ id: "mock" }] }, headers: cors });
+    const { messages } = req.postDataJSON() as { messages: { content: unknown }[] };
+    const last = messages.at(-1)?.content;
+    const text = typeof last === "string" ? last : ((last as { text: string }[])[0]?.text ?? "");
+    let content = "ok";
+    if (text.includes('"steps"')) {
+      asked = true;
+      await edited;
+      const { steps } = JSON.parse(text) as { steps: { id: string }[] };
+      content = JSON.stringify({
+        title: "Traduit",
+        description: "",
+        intro: null,
+        outro: null,
+        steps: steps.map((s, i) => ({ id: s.id, title: `Étape ${i + 1}`, body: "" })),
+      });
+    }
+    await route.fulfill({
+      headers: cors,
+      json: {
+        id: "1",
+        object: "chat.completion",
+        created: 1,
+        model: "mock",
+        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      },
+    });
+  });
+  await openDemo(page);
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  await page.getByRole("button", { name: "Set up", exact: true }).click();
+  await page.getByRole("button", { name: "Custom endpoint" }).click();
+  await page.getByLabel("Endpoint").fill("http://localhost:9999/v1");
+  await page.getByLabel("Model name").fill("mock");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Demo", exact: true }).click();
+  await page.getByRole("button", { name: "Translate" }).click();
+  await expect.poll(() => asked).toBe(true);
+  await title(page).fill("My own title");
+  answer();
+  await page.getByRole("tab", { name: "Step", exact: true }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Étape 1");
+  await expect(title(page)).toHaveValue("My own title");
+});
+
+test("the keyboard stays with the demo after a click, and Enter opens the final link", async ({
+  page,
+  context,
+}) => {
+  await context.route("https://example.com/**", (r) => r.fulfill({ body: "started" }));
+  await openDemo(page);
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: "Create link" }).click();
+  const link = await page.getByLabel("Share link").inputValue();
+
+  // In an embed, the player only hears the keys of what has the focus inside it.
+  const embed = await context.newPage();
+  await embed.goto(link.replace("#/play/", "#/embed/"));
+  await embed.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(embed.getByText("2 / 3")).toBeVisible();
+  await embed.keyboard.press("ArrowRight");
+  await expect(embed.getByText("3 / 3")).toBeVisible();
+
+  const full = await context.newPage();
+  await full.goto(link);
+  await expect(full.getByText("1 / 3")).toBeVisible();
+  for (let i = 0; i < 3; i++) await full.keyboard.press("ArrowRight");
+  const popup = full.waitForEvent("popup", { timeout: 5000 });
+  await full.getByRole("link", { name: "Try it" }).focus();
+  await full.keyboard.press("Enter");
+  await expect((await popup).getByText("started")).toBeVisible();
+});
+
+test("the arrow keys nudge the selected box, and one undo takes it back", async ({ page }) => {
+  await openDemo(page);
+  const box = page.locator(".layer-hotspot");
+  await box.click();
+  const before = await box.boundingBox();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(async () => (await box.boundingBox())?.x).toBeGreaterThan((before?.x ?? 0) + 5);
+  expect((await box.boundingBox())?.width).toBeCloseTo(before?.width ?? 0, 0);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(async () => (await box.boundingBox())?.x).toBeCloseTo(before?.x ?? 0, 0);
+});
+
+test("a browser that gives no access to its storage still opens", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const name of ["indexedDB", "localStorage"]) {
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException("denied", "SecurityError");
+        },
+      });
+    }
+  });
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: /Record your screen/ })).toBeVisible();
+  await expect(page.getByText("Saved demos cannot be read in this browser")).toBeVisible();
+});
+
+test("on a phone nothing runs off the screen, and fields do not zoom the page", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 760 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  // What sticks out of a 360 px screen and cannot be scrolled to inside its own box.
+  const outside = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("main *, header *")]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.right <= 361) return false;
+          for (let up = el.parentElement; up; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX !== "visible") return false;
+          }
+          return true;
+        })
+        .map((el) => `${el.tagName}.${el.className} "${el.textContent?.trim().slice(0, 30)}"`),
+    );
+  const small = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("input.input, textarea, select, .title-input")]
+        .filter((el) => el.offsetWidth && Number.parseFloat(getComputedStyle(el).fontSize) < 16)
+        .map((el) => el.outerHTML.slice(0, 80)),
+    );
+  await openDemo(page);
+  expect(await outside()).toEqual([]);
+  expect(await small()).toEqual([]);
+  await page.goto("./#/");
+  await expect(page.locator(".project-list")).toBeVisible();
+  expect(await outside()).toEqual([]);
+  await page.goto("./#/record");
+  await expect(page.getByRole("button", { name: "Start recording" })).toBeVisible();
+  expect(await outside()).toEqual([]);
+  expect(await small()).toEqual([]);
+  await context.close();
+});

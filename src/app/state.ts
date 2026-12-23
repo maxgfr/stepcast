@@ -5,7 +5,7 @@
 import { batch, computed, signal } from "@preact/signals";
 import type { CapturedFrame } from "../capture/recorder";
 import type { SideTake } from "../capture/side";
-import { type Demo, emptyDemo, newId, newStep, type Step } from "../model/demo";
+import { type Demo, emptyDemo, newId, newStep, parseDemo, type Step } from "../model/demo";
 import {
   deleteProject,
   type Frame,
@@ -15,6 +15,7 @@ import {
   putBlob,
   type SideFile,
   saveProject,
+  updateProject,
 } from "../model/store";
 
 export const project = signal<Project | null>(null);
@@ -57,13 +58,20 @@ export async function getAssetBlob(key: string): Promise<Blob | null> {
   return p ? getBlob(p.id, key) : null;
 }
 
-export async function openProject(id: string): Promise<boolean> {
-  if (project.value?.id === id) return true;
-  const p = await getProject(id);
-  releaseAssets();
+function forgetHistory(): void {
   undoStack.length = 0;
   redoStack.length = 0;
   historySize.value = { undo: 0, redo: 0 };
+}
+
+export async function openProject(id: string): Promise<boolean> {
+  if (project.value?.id === id) return true;
+  await recovered;
+  const p = await getProject(id);
+  releaseAssets();
+  forgetHistory();
+  unsaved = false;
+  saveError.value = null;
   project.value = p;
   selectedStep.value = p?.demo.steps[0]?.id ?? null;
   if (p) await loadAssets(p);
@@ -72,7 +80,14 @@ export async function openProject(id: string): Promise<boolean> {
 
 export function closeProject(): void {
   project.value = null;
+  unsaved = false;
   releaseAssets();
+}
+
+export async function removeProject(id: string): Promise<void> {
+  if (project.value?.id === id) closeProject();
+  await deleteProject(id);
+  channel?.postMessage(id);
 }
 
 /**
@@ -166,8 +181,13 @@ export async function addFrames(frames: CapturedFrame[]): Promise<Frame[]> {
 const storageFull = (err: unknown): boolean =>
   err instanceof DOMException && err.name === "QuotaExceededError";
 
+const GONE = "it was deleted in another tab.";
+
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** Edits made here that the browser has not stored yet. */
+let unsaved = false;
 function scheduleSave(): void {
+  unsaved = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flushSave(), 400);
 }
@@ -175,10 +195,17 @@ function scheduleSave(): void {
 export async function flushSave(): Promise<void> {
   clearTimeout(saveTimer);
   const p = project.value;
-  if (!p) return;
+  if (!p || !unsaved) return;
   try {
-    await saveProject(p);
-    saveError.value = null;
+    const held = await updateProject(p);
+    if (project.value?.id !== p.id) return;
+    // An edit made while this one was being written has its own save coming.
+    if (project.value === p) {
+      unsaved = false;
+      dropWaiting(p.id);
+    }
+    saveError.value = held ? null : GONE;
+    if (held) channel?.postMessage(p.id);
   } catch (err) {
     saveError.value = storageFull(err)
       ? "storage for this site is full."
@@ -186,6 +213,83 @@ export async function flushSave(): Promise<void> {
         ? err.message
         : "Could not save";
   }
+}
+
+// --- Other tabs, and closing this one ----------------------------------------
+
+/** Tells the other tabs which project was just written or deleted. */
+const channel =
+  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("stepcast-projects");
+
+const WAITING = "stepcast:waiting:";
+
+function dropWaiting(id: string): void {
+  try {
+    localStorage.removeItem(WAITING + id);
+  } catch {}
+}
+
+/** Closing in the middle of a write loses it: a synchronous copy waits for the next opening. */
+function leave(): void {
+  const p = project.value;
+  if (!p || !unsaved || saveError.value === GONE) return;
+  try {
+    localStorage.setItem(WAITING + p.id, JSON.stringify({ ...p, updatedAt: Date.now() }));
+  } catch {}
+  void flushSave();
+}
+
+/** Stores the edits a closing page left behind, unless what is stored is newer. */
+async function recover(): Promise<void> {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
+    for (const key of keys.filter((k) => k.startsWith(WAITING))) {
+      const left = JSON.parse(localStorage.getItem(key) ?? "null") as Project | null;
+      const demo = parseDemo(left?.demo);
+      const held = await getProject(key.slice(WAITING.length));
+      if (left && demo.ok && held && held.updatedAt < left.updatedAt) {
+        await updateProject({ ...held, demo: demo.demo, frames: left.frames ?? held.frames });
+        channel?.postMessage(held.id);
+      }
+      localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+/** Resolves once the edits left behind are back: read the projects after it. */
+export const recovered: Promise<void> =
+  typeof window === "undefined" ? Promise.resolve() : recover();
+
+/** Another tab may have edited the open project: show its version rather than write over it. */
+async function catchUp(): Promise<void> {
+  const mine = project.value;
+  if (!mine || unsaved) return;
+  const p = await getProject(mine.id).catch(() => mine);
+  if (project.value !== mine || unsaved) return;
+  if (!p) {
+    saveError.value = GONE;
+    return;
+  }
+  const text = (x: Project) => JSON.stringify([x.demo, x.frames]);
+  if (text(p) === text(mine)) return;
+  // Undoing would bring back the whole demo as it was before the other tab's edits.
+  forgetHistory();
+  project.value = p;
+  await loadAssets(p);
+}
+
+if (typeof window !== "undefined") {
+  channel?.addEventListener("message", (e: MessageEvent<unknown>) => {
+    if (e.data === project.value?.id) void catchUp();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void flushSave();
+    else void catchUp();
+  });
+  window.addEventListener("pagehide", leave);
+  window.addEventListener("beforeunload", (e) => {
+    if (unsaved && saveError.value) e.preventDefault();
+  });
 }
 
 // --- Editing with undo ------------------------------------------------------

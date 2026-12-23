@@ -3,11 +3,17 @@ import { useEffect, useRef } from "preact/hooks";
 import { framesFromImages, framesFromVideo } from "../capture/import";
 import type { CapturedFrame } from "../capture/recorder";
 import { type Demo, parseDemo } from "../model/demo";
-import { deleteProject, getBlob, listProjects, type Project } from "../model/store";
+import { getBlob, listProjects, type Project } from "../model/store";
 import { Player } from "../player/Player";
 import { decodeBundle, withObjectUrls } from "../share/bundle";
 import { navigate } from "./router";
-import { blobsFromUrls, createProject, createProjectFromDemo } from "./state";
+import {
+  blobsFromUrls,
+  createProject,
+  createProjectFromDemo,
+  recovered,
+  removeProject,
+} from "./state";
 import { Button, errorText, Icon, IconButton, Modal, toast } from "./ui";
 
 function ProjectCard({ p, onDelete }: { p: Project; onDelete: () => void }) {
@@ -111,7 +117,8 @@ export function Home() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const refresh = () => {
-    listProjects()
+    recovered
+      .then(listProjects)
       .then((list) => {
         projects.value = list;
       })
@@ -156,21 +163,31 @@ export function Home() {
   const importFile = async (file: File) => {
     try {
       const text = await file.text();
-      let id: string;
+      let demo: Demo;
+      let blobs: Record<string, Blob>;
       const embedded = text.match(
         /<script type="text\/plain" id="stepcast-data">([\s\S]*?)<\/script>/,
       );
       if (embedded?.[1]) {
-        const { demo, blobs } = await decodeBundle(embedded[1]);
-        id = await createProjectFromDemo(demo, blobs);
+        ({ demo, blobs } = await decodeBundle(embedded[1]));
       } else if (/^[A-Za-z0-9_-]{40,}$/.test(text.trim())) {
-        const { demo, blobs } = await decodeBundle(text);
-        id = await createProjectFromDemo(demo, blobs);
+        ({ demo, blobs } = await decodeBundle(text));
       } else {
         const res = parseDemo(JSON.parse(text));
         if (!res.ok) throw new Error(`This JSON is not a stepcast demo: ${res.error}`);
-        id = await createProjectFromDemo(res.demo, await blobsFromUrls(res.demo.images));
+        demo = res.demo;
+        blobs = await blobsFromUrls(demo.images);
       }
+      const bare = demo.steps.filter((s) => !blobs[s.image]?.type.startsWith("image/")).length;
+      if (bare > 0 && bare === demo.steps.length)
+        throw new Error("The pictures of this demo are not in the file.");
+      const id = await createProjectFromDemo(demo, blobs);
+      if (bare > 0)
+        toast(
+          `${bare} step${bare === 1 ? " was" : "s were"} left out: the file has no picture for ${bare === 1 ? "it" : "them"}.`,
+          "error",
+          8000,
+        );
       navigate(`#/edit/${id}`);
     } catch (err) {
       toast(err instanceof SyntaxError ? "This file is not valid JSON." : errorText(err), "error");
@@ -256,7 +273,9 @@ export function Home() {
                 p={p}
                 onDelete={() => {
                   if (!window.confirm(`Delete "${p.demo.title}"? This cannot be undone.`)) return;
-                  void deleteProject(p.id).then(refresh);
+                  void removeProject(p.id)
+                    .catch((err) => toast(`Not deleted: ${errorText(err)}`, "error"))
+                    .then(refresh);
                 }}
               />
             ))}

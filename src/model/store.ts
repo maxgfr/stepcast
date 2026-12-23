@@ -52,19 +52,31 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore("projects", { keyPath: "id" });
       if (!db.objectStoreNames.contains("blobs")) db.createObjectStore("blobs");
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // The browser may close it on its own, on a phone short of memory for example.
+      req.result.onclose = () => {
+        dbPromise = null;
+      };
+      resolve(req.result);
+    };
     req.onerror = () => {
       dbPromise = null;
       reject(req.error ?? new Error("IndexedDB is not available"));
     };
   });
+  // A browser that refuses access throws here: ask again next time.
+  dbPromise.catch(() => {
+    dbPromise = null;
+  });
   return dbPromise;
 }
 
+/** The request's result once its transaction is over: only then is a write known to have held. */
 function done<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const tx = req.transaction as IDBTransaction;
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = () => reject(tx.error ?? req.error);
   });
 }
 
@@ -89,6 +101,19 @@ export async function getProject(id: string): Promise<Project | null> {
 
 export async function saveProject(project: Project): Promise<void> {
   await done((await store("projects", "readwrite")).put({ ...project, updatedAt: Date.now() }));
+}
+
+/** Saves an existing project. False when it is gone, deleted in another tab: it stays deleted. */
+export async function updateProject(project: Project): Promise<boolean> {
+  const projects = await store("projects", "readwrite");
+  let found = false;
+  const count = projects.count(project.id);
+  count.onsuccess = () => {
+    found = count.result > 0;
+    if (found) projects.put({ ...project, updatedAt: Date.now() });
+  };
+  await done(count);
+  return found;
 }
 
 export async function putBlob(projectId: string, key: string, blob: Blob): Promise<void> {
