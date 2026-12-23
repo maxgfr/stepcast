@@ -254,6 +254,24 @@ test("a demo deleted in another tab is not brought back without its pictures", a
   await expect(home.getByText("Demos you make are saved in this browser")).toBeVisible();
 });
 
+test("a demo deleted in another tab can still be taken away whole", async ({ page, context }) => {
+  await openDemo(page);
+  const home = await context.newPage();
+  await home.goto("./");
+  home.on("dialog", (d) => void d.accept());
+  await home.getByRole("button", { name: /^Delete/ }).click();
+  await expect(home.getByText("Demos you make are saved in this browser")).toBeVisible();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Project JSON" }).click();
+  const chooser = home.waitForEvent("filechooser");
+  await home.getByRole("button", { name: "Open a stepcast file" }).click();
+  await (await chooser).setFiles(await (await download).path());
+  await expect(title(home)).toHaveValue("Mine");
+  await expect(home.locator(".step-item")).toHaveCount(3);
+  await expect(home.getByText(/left out/)).toHaveCount(0);
+});
+
 test("a step whose picture is not in the file is said, not dropped in silence", async ({
   page,
 }) => {

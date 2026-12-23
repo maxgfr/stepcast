@@ -55,9 +55,21 @@ export async function addAsset(projectId: string, blob: Blob, key = newId("a")):
   return key;
 }
 
+/** One of the open project's pictures, to export. */
 export async function getAssetBlob(key: string): Promise<Blob | null> {
   const p = project.value;
-  return p ? getBlob(p.id, key) : null;
+  if (!p) return null;
+  const url = urls.get(key);
+  const held = await getBlob(p.id, key).catch((err) => {
+    if (!url) throw err;
+    return null;
+  });
+  if (held || !url) return held;
+  // Deleted in another tab: this one still has the picture it shows.
+  return fetch(url).then(
+    (r) => r.blob(),
+    () => null,
+  );
 }
 
 function forgetHistory(): void {

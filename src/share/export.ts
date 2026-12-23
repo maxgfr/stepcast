@@ -7,6 +7,7 @@
 import { toWebVtt } from "llm-connect";
 import type { Demo } from "../model/demo";
 import { type BubbleOptions, cameraTime, drawBubble, openCamera } from "../render/bubble";
+import { blobToDataUrl } from "../render/image";
 import { frameAt, prepareTour, subtitleCues, type Tour, type TourOptions } from "../render/tour";
 import { encodeBundle } from "./bundle";
 import { appUrl, type BlobSource, packDemo } from "./pack";
@@ -95,18 +96,15 @@ export async function exportHtml(demo: Demo, source: BlobSource): Promise<Blob> 
 /** The project as JSON, screenshots inlined as data: URLs (not baked: it stays editable). */
 export async function exportJson(demo: Demo, source: BlobSource): Promise<Blob> {
   const images: Record<string, string> = {};
-  const keys = demo.steps.map((s) => s.image);
-  for (const key of keys) {
-    if (images[key]) continue;
-    const blob = await source(key);
-    if (blob) {
-      images[key] = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result));
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(blob);
-      });
-    }
+  for (const step of demo.steps) {
+    if (images[step.image]) continue;
+    const blob = await source(step.image);
+    // A copy that would open with a step less is no copy.
+    if (!blob)
+      throw new Error(
+        `Not exported: the screenshot of step "${step.title || step.id}" is missing. Without that step, the others can be.`,
+      );
+    images[step.image] = await blobToDataUrl(blob);
   }
   return new Blob([JSON.stringify({ ...demo, images }, null, 2)], { type: "application/json" });
 }
