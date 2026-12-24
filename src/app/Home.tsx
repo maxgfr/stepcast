@@ -143,6 +143,10 @@ export function Home() {
       );
       if (frames.length === 0) throw new Error("No screen was found in this video.");
       const id = await createProject(file.name.replace(/\.[^.]+$/, ""), frames, file);
+      if (ctrl.signal.aborted) {
+        await removeProject(id);
+        ctrl.signal.throwIfAborted();
+      }
       if (readTo !== null)
         toast(
           `The key screens stop at ${clock(readTo)} of ${clock(duration)}: more screenshots would not fit in memory. For the rest, “Add steps from screenshots” takes any frame of the video.`,

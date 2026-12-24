@@ -148,6 +148,49 @@ test("edits the full storage refuses are not dropped by opening another demo", a
   expect(await stored(page)).toContain("Stored in time");
 });
 
+test("a video import cancelled while it is stored leaves nothing", async ({ page }) => {
+  await page.goto("./");
+  const video = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 200;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    const rec = new MediaRecorder(c.captureStream(20), { mimeType: "video/webm" });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.start();
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = i < 5 ? "#fff" : "#125";
+      ctx.fillRect(0, 0, 320, 200);
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    await new Promise((r) => {
+      rec.onstop = r;
+      rec.stop();
+    });
+    return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];
+  });
+  // Cancelled at the first picture stored.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args: [unknown, IDBValidKey?]) {
+      [...document.querySelectorAll("button")].find((b) => b.textContent === "Cancel")?.click();
+      return put.apply(this, args);
+    };
+  });
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import a video" }).click();
+  await (await chooser).setFiles({
+    name: "clip.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from(video),
+  });
+  await expect(page.getByText("Cancelled")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Record your screen/ })).toBeVisible();
+  expect(await stored(page)).toBe("[]");
+  expect(page.url()).not.toContain("edit");
+});
+
 test("an edit made just before the page closes is kept", async ({ page }) => {
   await openDemo(page);
   // The edit and the reload in one go: the database has no time to answer.
