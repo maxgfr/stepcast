@@ -254,6 +254,33 @@ test("a demo deleted in another tab is not brought back without its pictures", a
   await expect(home.getByText("Demos you make are saved in this browser")).toBeVisible();
 });
 
+test("edits to a demo deleted in another tab are not dropped without asking", async ({
+  page,
+  context,
+}) => {
+  await openDemo(page);
+  await title(page).fill("The other one");
+  await expect.poll(() => stored(page)).toContain("The other one");
+  await openDemo(page);
+  const home = await context.newPage();
+  await home.goto("./");
+  home.on("dialog", (d) => void d.accept());
+  await home.getByRole("button", { name: "Delete Mine" }).click();
+  await expect(home.getByRole("button", { name: "Delete Mine" })).toHaveCount(0);
+  await title(page).fill("Only here");
+  await expect(page.getByText("deleted in another tab")).toBeVisible();
+
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    return d.dismiss();
+  });
+  await page.getByRole("button", { name: "All demos" }).click();
+  await page.getByRole("link", { name: /The other one/ }).click();
+  await expect(title(page)).toHaveValue("Only here");
+  expect(asked.join()).toContain('"Only here" are not saved');
+});
+
 test("a demo deleted in another tab can still be taken away whole", async ({ page, context }) => {
   await openDemo(page);
   const home = await context.newPage();

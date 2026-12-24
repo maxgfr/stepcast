@@ -247,13 +247,13 @@ async function write(): Promise<void> {
     );
     const now = project.value;
     if (now?.id !== mine.id) return;
+    saveError.value = held ? null : GONE;
+    if (!held) return;
     // An edit made while this one was being written has its own save coming.
     if (now === mine) {
       unsaved = false;
       dropWaiting(mine.id);
     }
-    saveError.value = held ? null : GONE;
-    if (!held) return;
     known = held;
     channel?.postMessage(mine.id);
     if (clash)
