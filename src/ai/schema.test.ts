@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { newStep } from "../model/demo";
+import { applyGrounding, targetsOf } from "./ground";
 import { DEFAULT_BRIEF, demoInstructions, pastePrompt, pickPrompt } from "./prompts";
 import { sampleFrames } from "./run";
 import * as schema from "./schema";
@@ -106,6 +107,23 @@ describe("answers", () => {
         schema.settleRedactions(step, { ...sent, redactions: [{ ...a, y: 900 }] }).redactions,
       ).toEqual([{ ...a, y: 900 }]);
     });
+  });
+
+  it("keeps a text replacement the answer left where it was", () => {
+    const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.05 };
+    const step = newStep("x", { textEdits: [{ ...box, text: "Acme", bg: "#fff", color: "#111" }] });
+    const sent = schema.stepToAnswer(step);
+    const [edit] = sent.textEdits as [(typeof sent.textEdits)[0]];
+    // The model says what the box covers, though it was not asked to move it.
+    const answer = { ...sent, title: "Shorter", textEdits: [{ ...edit, original: "Jane Doe" }] };
+    const settled = schema.settleRedactions(step, answer);
+    const nowhere = applyGrounding(settled, targetsOf(settled, []), { items: [] });
+    expect(schema.applyFields(step, nowhere).textEdits).toMatchObject([{ text: "Acme", x: 0.1 }]);
+    // One that moved is placed again.
+    const moved = { ...answer, textEdits: [{ ...edit, original: "Jane Doe", y: 900 }] };
+    expect(targetsOf(schema.settleRedactions(step, moved), [])).toMatchObject([
+      { what: "Jane Doe" },
+    ]);
   });
 
   it("reads JSON pasted from a chat app, fences and missing fields included", () => {

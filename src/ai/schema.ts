@@ -135,7 +135,10 @@ export function settleRedactions(step: Step, a: RefineAnswer): RefineAnswer {
   const redactions = a.redactions.map((r) =>
     step.redactions.some((x) => sameSpot(x, r)) ? { ...r, what: "" } : r,
   );
-  return { ...a, redactions };
+  const textEdits = a.textEdits.map((t) =>
+    step.textEdits.some((x) => sameSpot(x, t)) ? { ...t, original: "" } : t,
+  );
+  return { ...a, redactions, textEdits };
 }
 
 /** Applies an answer's fields to a step (new or existing). */
