@@ -3,7 +3,7 @@
  * export. Redactions and text edits are painted into the pixels here ("baked"),
  * so a shared demo never carries what was blurred out.
  */
-import type { Box, Step } from "../model/demo";
+import { type Box, REDACTION_STYLES, type Step } from "../model/demo";
 
 export type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -143,7 +143,10 @@ export function drawBaked(
   step: Pick<Step, "redactions" | "textEdits">,
 ): void {
   ctx.drawImage(img, 0, 0, w, h);
-  for (const red of step.redactions) {
+  // From the weakest to the strongest: a blur is made from the picture, and drawn over a solid
+  // block it would bring back what the block hides.
+  const strength = (r: Step["redactions"][number]) => REDACTION_STYLES.indexOf(r.style);
+  for (const red of [...step.redactions].sort((a, b) => strength(a) - strength(b))) {
     const r = cover(red, w, h);
     // What is hidden goes first: nothing painted after this can let it through.
     ctx.clearRect(r.x, r.y, r.w, r.h);

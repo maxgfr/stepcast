@@ -60,8 +60,11 @@ const W = 100;
 const H = 80;
 const box = { x: 0.2, y: 0.25, w: 0.4, h: 0.5 };
 
-/** How many of the pixels under the box still show the screenshot's own ones. */
-function shown(edits: Partial<Parameters<typeof drawBaked>[4]>): number {
+/** How many of the pixels under the box still show the screenshot's own ones, or are `like`. */
+function shown(
+  edits: Partial<Parameters<typeof drawBaked>[4]>,
+  like = (color: string, x: number, y: number) => color === `${x}/${y}`,
+): number {
   const img = new Surface();
   img.width = W;
   img.height = H;
@@ -76,7 +79,7 @@ function shown(edits: Partial<Parameters<typeof drawBaked>[4]>): number {
     ...edits,
   });
   let n = 0;
-  for (let y = 20; y < 60; y++) for (let x = 20; x < 60; x++) if (out.at(x, y) === `${x}/${y}`) n++;
+  for (let y = 20; y < 60; y++) for (let x = 20; x < 60; x++) if (like(out.at(x, y), x, y)) n++;
   return n;
 }
 
@@ -99,6 +102,14 @@ describe("what is hidden is not in the picture, in a browser without canvas filt
       expect(shown({ redactions: [{ ...box, style }] })).toBeLessThanOrEqual(16);
     });
   }
+
+  it("a solid block, whatever is drawn over a part of it", () => {
+    const solid = { ...box, style: "solid" } as const;
+    for (const style of ["blur", "pixelate"] as const) {
+      const over = { x: 0.3, y: 0.25, w: 0.2, h: 0.5, style };
+      expect(shown({ redactions: [solid, over] }, (c) => c !== "#1d1b26")).toBe(0);
+    }
+  });
 
   it("a replaced text, even on a see-through background", () => {
     const edit = { ...box, text: "Acme", color: "#111111" };
