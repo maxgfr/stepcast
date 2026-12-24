@@ -11,7 +11,7 @@ uploaded.
 **[▶ the 1-minute video](https://stepcast.maxgfr.fr/media/stepcast-demo.mp4)** (a real session:
 recording a to-do app, AI mode with Claude, review, share)
 
-![A stepcast tour of stepcast](docs/demo.gif)
+[![Demo: a tab is recorded while clicking through a small web shop, AI writes the four steps and hides the e-mail address, and a visitor opens the link and clicks through the demo](docs/demo.webp)](https://stepcast.maxgfr.fr/)
 
 ## How it works
 
