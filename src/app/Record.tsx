@@ -241,8 +241,9 @@ export function Record() {
         const screen = recorder;
         void SideRecorder.start("camera", () => screen.elapsed())
           .then((side) => {
-            if (recorder === screen) camera.value = side;
-            else void side.stop();
+            if (recorder !== screen) return void side.stop();
+            if (screen.paused) side.pause();
+            camera.value = side;
           })
           .catch(() => toast("The camera is not available: recording the screen only.", "error"));
       }

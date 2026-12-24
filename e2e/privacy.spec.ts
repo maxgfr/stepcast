@@ -169,3 +169,37 @@ test("a Gist cancelled while the demo is being packed is not published", async (
   await expect(page.getByLabel("Gist link")).toHaveCount(0);
   expect(sent).toBe(0);
 });
+
+test("a camera allowed while the recording is paused waits for it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { allow: () => void; cameras: MediaRecorder[] };
+    w.cameras = [];
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const allowed = new Promise<void>((resolve) => {
+      w.allow = resolve;
+    });
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      await allowed;
+      const stream = await ask(c);
+      const start = MediaRecorder.prototype.start;
+      MediaRecorder.prototype.start = function (ms) {
+        if (this.stream === stream) w.cameras.push(this);
+        start.call(this, ms);
+      };
+      return stream;
+    };
+  });
+  await page.goto("./#/record");
+  await page.getByLabel(/Record my camera too/).check();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.evaluate(() => (window as unknown as { allow: () => void }).allow());
+  const state = () =>
+    page.evaluate(
+      () => (window as unknown as { cameras: MediaRecorder[] }).cameras.map((r) => r.state)[0],
+    );
+  await expect(page.getByLabel("Camera preview")).toBeVisible();
+  expect(await state()).toBe("paused");
+  await page.getByRole("button", { name: "Resume" }).click();
+  expect(await state()).toBe("recording");
+});
