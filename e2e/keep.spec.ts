@@ -219,6 +219,32 @@ test("two tabs on one demo show each other's edits instead of undoing them", asy
   await expect(second.getByLabel("Title", { exact: true })).toHaveValue("From the second tab");
 });
 
+test("a text written in another tab while the AI works is not written over", async ({
+  page,
+  context,
+}) => {
+  await openDemo(page);
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await page.getByRole("button", { name: "AI", exact: true }).click();
+  await page.getByRole("button", { name: /copy-paste/ }).click();
+  await second.getByRole("tab", { name: "Demo" }).click();
+  await second.getByLabel("End title").fill("Written meanwhile");
+  await expect.poll(() => stored(second)).toContain("Written meanwhile");
+  const made = {
+    title: "Made",
+    description: "",
+    intro: { title: "Made", body: "" },
+    outro: { title: "Made for the end", body: "", ctaLabel: "" },
+    steps: [{ image: 1, title: "Made", body: "", action: "look", placement: "auto" }],
+  };
+  await page.getByPlaceholder(/"title"/).fill(JSON.stringify(made));
+  await page.getByRole("button", { name: "Build the demo" }).click();
+  await page.getByRole("tab", { name: "Demo" }).click();
+  await expect(page.getByLabel("Intro title")).toHaveValue("Made");
+  await expect(page.getByLabel("End title")).toHaveValue("Written meanwhile");
+});
+
 test("edits made in two tabs at the same moment are both kept", async ({ page, context }) => {
   await openDemo(page);
   const second = await context.newPage();

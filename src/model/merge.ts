@@ -58,7 +58,11 @@ function list<T>(key: (x: T) => string, each: Merge<T>): Merge<T[]> {
     }
     return keys.flatMap((k) => {
       const [was, here, there] = [b.get(k), m.get(k), t.get(k)];
-      if (here && there) return [each(was ?? there, here, there, clash)];
+      if (here && there) {
+        // Both got it from elsewhere, a file for example: nothing tells which of the two is newer.
+        if (!was && !same(here, there)) clash();
+        return [each(was ?? there, here, there, clash)];
+      }
       const left = (here ?? there) as T;
       return was && same(was, left) ? [] : [left];
     });

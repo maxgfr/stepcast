@@ -11,7 +11,7 @@ import { parseDemoAnswer, stepsFromAnswer } from "../ai/schema";
 import { llm, llmState, loadLlmSettings, modelLabel, savedSettings } from "../ai/settings";
 import { pasteSheet } from "../ai/sheets";
 import type { Demo, Step } from "../model/demo";
-import { replaceSteps } from "../model/merge";
+import { replaceSteps, same } from "../model/merge";
 import type { Frame } from "../model/store";
 import { matchEditColors } from "../render/image";
 import { assetUrl, project, selectedStep, updateDemo } from "./state";
@@ -81,7 +81,7 @@ export function aiFrames(): (FrameNote & { asset: string; url: string })[] {
   }));
 }
 
-/** `before`: the steps when it was asked. Another tab or device may have added some since. */
+/** `before`: the demo when it was asked. Another tab or device may have edited it since. */
 async function applyResult(
   steps: Step[],
   meta: {
@@ -91,7 +91,7 @@ async function applyResult(
     outro: { title: string; body: string; ctaLabel: string };
   },
   keep: boolean,
-  before: Step[],
+  before: Demo | undefined,
 ) {
   const colored = await Promise.all(steps.map((s) => matchEditColors(s, assetUrl(s.image))));
   updateDemo((d): Demo => {
@@ -101,19 +101,21 @@ async function applyResult(
       title: untitled && meta.title ? meta.title : d.title,
       description: d.description || meta.description,
       // The texts are now in the brief's language: so are the player's buttons.
-      language: toLanguageCode(brief.value.language),
-      intro: meta.intro.title
-        ? { title: meta.intro.title, body: meta.intro.body, button: d.intro?.button ?? "" }
-        : d.intro,
-      outro: meta.outro.title
-        ? {
-            title: meta.outro.title,
-            body: meta.outro.body,
-            ctaLabel: meta.outro.ctaLabel,
-            ctaUrl: d.outro?.ctaUrl ?? "",
-          }
-        : d.outro,
-      steps: keep ? [...d.steps, ...colored] : replaceSteps(d.steps, before, colored),
+      language: d.language === before?.language ? toLanguageCode(brief.value.language) : d.language,
+      intro:
+        meta.intro.title && same(d.intro, before?.intro)
+          ? { title: meta.intro.title, body: meta.intro.body, button: d.intro?.button ?? "" }
+          : d.intro,
+      outro:
+        meta.outro.title && same(d.outro, before?.outro)
+          ? {
+              title: meta.outro.title,
+              body: meta.outro.body,
+              ctaLabel: meta.outro.ctaLabel,
+              ctaUrl: d.outro?.ctaUrl ?? "",
+            }
+          : d.outro,
+      steps: keep ? [...d.steps, ...colored] : replaceSteps(d.steps, before?.steps ?? [], colored),
     };
   });
   selectedStep.value = colored[0]?.id ?? null;
@@ -322,7 +324,7 @@ function PasteMode({ keep, onDone }: { keep: boolean; onDone: () => void }) {
       );
     })(),
   ).current;
-  const before = useRef(project.value?.demo.steps ?? []).current;
+  const before = useRef(project.value?.demo).current;
   const prompt = pastePrompt(b, frames);
 
   useEffect(() => {
@@ -468,7 +470,7 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
     view.value = "running";
     started.value = Date.now();
     progress.value = "Preparing the screenshots…";
-    const before = project.value?.demo.steps ?? [];
+    const before = project.value?.demo;
     try {
       const { generateDemo } = await import("../ai/run");
       const res = await generateDemo(

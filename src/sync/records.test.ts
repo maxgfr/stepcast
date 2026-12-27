@@ -159,6 +159,21 @@ describe("a demo edited on two devices", () => {
     expect(mergeRecord(key, base, titled("One"), titled("Two"))).toBeUndefined();
   });
 
+  it("is not merged when a step that both got from a file was changed on one of them since", () => {
+    const from = record(INVOICE, (p) => {
+      p.demo.steps.pop();
+    });
+    const edited = record(INVOICE, (p) => {
+      step(p, 1).title = "Edited since";
+    });
+    expect(mergeRecord(key, from, record(INVOICE), edited)).toBeUndefined();
+    expect(mergeRecord(key, from, edited, record(INVOICE))).toBeUndefined();
+    const other = record(INVOICE, (p) => {
+      p.demo.title = "Titled";
+    });
+    expect(mergeRecord(key, from, record(INVOICE), other)?.project.demo.steps).toHaveLength(2);
+  });
+
   it("is not merged when both changed the same box, which has no name to tell it by", () => {
     const at = { x: 0.1, y: 0.1, w: 0.2, h: 0.1 };
     const text = { ...at, text: "Acme", color: "#000", bg: "#fff" };

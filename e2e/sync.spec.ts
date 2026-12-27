@@ -601,6 +601,34 @@ test("a demo deleted on one storage stays on another one", async ({ page, browse
   for (const one of [other, third]) await one.context().close();
 });
 
+test("a recorded demo deleted elsewhere while this device was disconnected still gets what comes back", async ({
+  page,
+  browser,
+}) => {
+  await openBefore(page);
+  const path = await exportFile(page);
+  await connect(page);
+  const other = await secondDevice(browser, page);
+  const code = await copySetupCode(page);
+  await panel(page).getByRole("button", { name: "Disconnect" }).click();
+  await panel(page).getByRole("button", { name: "Disconnect" }).click();
+  await expect(panel(page).getByText(/^Off\./)).toBeVisible();
+  await remove(other, "Checkout tour");
+  await sync(other);
+  await enterSetupCode(page, code);
+  await expectConnected(page);
+  await expect(page.getByText(/^Deleted on another device/)).toBeVisible();
+
+  await importFile(other, path);
+  await edit(other, TOUR.id);
+  await title(other).fill("Back, and edited");
+  await sync(other);
+  await sync(page);
+  await expect(card(page, "Back, and edited")).toBeVisible();
+  expect((await project(page, TOUR.id))?.recording).toBe("recording");
+  await other.context().close();
+});
+
 test("an edit undone at once does not bring a deleted demo back", async ({ page, browser }) => {
   await openBefore(page);
   await connect(page);
@@ -639,6 +667,18 @@ test("a version that was put back is not undone by an older file", async ({ page
   await expect(card(page, "Send an invoice")).toBeVisible();
   expect((await project(page, INVOICE.id))?.updatedAt).toBe(updatedAt + 1);
   expect(await importFile(page, second)).toContain("0 replaced");
+
+  // The same once it was deleted, with a file later than what is put back.
+  await edit(page, INVOICE.id);
+  await title(page).fill("Third version");
+  const third = await exportFile(page);
+  await remove(page, "Third version");
+  await panel(page)
+    .getByRole("button", { name: /^Put back Before an import/ })
+    .last()
+    .click();
+  await expect(card(page, "Second version")).toBeVisible();
+  expect(await importFile(page, third)).toContain("0 replaced");
 });
 
 test("what is typed while a sync is on its way is not lost, nor is what came", async ({

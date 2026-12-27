@@ -53,6 +53,8 @@ const isLeftAlone = (key: string): boolean =>
   (!mayRepair() && damaged.value.has(key));
 
 let settingUp = 0;
+/** In place of the storage that deleted a demo during a setup, until it is known. */
+const UNNAMED = "?";
 /** The storage that syncs. Not known during a setup: the state still names the one before. */
 function storage(): string | undefined {
   const { target, keyId } = keep.state;
@@ -132,17 +134,21 @@ export const adapter: Adapter = {
         const value = put.get(keyOf(id)) as DemoRecord | undefined;
         if (value) {
           const { project, images } = toStored(value, held?.project);
-          // An older version is put back: it is the last word, or an older file would undo it.
+          // An older version is put back, or one that was deleted: it is the last word, or an older
+          // file would undo it.
           const after = Number(held?.project.updatedAt);
           if (project.updatedAt < after) {
             project.updatedAt = after + 1;
+            redated = true;
+          } else if (!held && asked() === "undo" && isReadable(keyOf(id), value)) {
+            project.updatedAt = Date.now();
             redated = true;
           }
           next.set(id, { project, images });
         }
         // The device that deleted it does not have its recording: this one keeps it.
         else if (held && hasFilm(held.project))
-          next.set(id, { ...held, project: { ...held.project, hereOnly: storage() ?? "?" } });
+          next.set(id, { ...held, project: { ...held.project, hereOnly: storage() ?? UNNAMED } });
         else next.set(id, undefined);
       }
       return next;
@@ -209,7 +215,27 @@ const duringSetup =
       return await run(...args);
     } finally {
       settingUp--;
+      await nameStorage().catch(() => undefined);
     }
   };
+
+/** Left without a name, a demo kept only here would never get what the storage has of it later. */
+async function nameStorage(): Promise<void> {
+  const hereOnly = storage();
+  if (!hereOnly) return;
+  const ids = (await readProjects())
+    .filter(({ project }) => project.hereOnly === UNNAMED)
+    .map(({ project }) => project.id);
+  if (ids.length > 0)
+    await replaceProjects(
+      ids,
+      (stored) =>
+        new Map(
+          [...stored]
+            .filter(([, { project }]) => project.hereOnly === UNNAMED)
+            .map(([id, held]) => [id, { ...held, project: { ...held.project, hereOnly } }]),
+        ),
+    );
+}
 keep.configure = duringSetup(keep.configure);
 keep.finishSetup = duringSetup(keep.finishSetup);
