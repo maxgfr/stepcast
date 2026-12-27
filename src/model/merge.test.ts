@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { emptyDemo, newStep, type Step } from "./demo";
-import { mergeProjects } from "./merge";
+import { mergeProjects, replaceSteps } from "./merge";
 import type { Project } from "./store";
 
 const step = (id: string, extra: Partial<Step> = {}) => newStep("a", { id, title: id, ...extra });
@@ -97,4 +97,12 @@ describe("two tabs that edited one project", () => {
     const m = merge(reordered, change("one", { redactions: [spot(0.4)] }), from);
     expect(m.demo.steps[0]?.redactions).toEqual([spot(0.4)]);
   });
+});
+
+it("steps made from the demo as it was replace those, not what was added or edited since", () => {
+  const before = [step("one"), step("two")];
+  const now = [step("one"), step("two", { body: "edited" }), step("three")];
+  const ids = (l: Step[]) => l.map((s) => s.id);
+  expect(ids(replaceSteps(now, before, [step("made")]))).toEqual(["made", "two", "three"]);
+  expect(ids(replaceSteps(before, before, [step("made")]))).toEqual(["made"]);
 });

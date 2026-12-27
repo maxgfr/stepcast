@@ -11,6 +11,7 @@ import { parseDemoAnswer, stepsFromAnswer } from "../ai/schema";
 import { llm, llmState, loadLlmSettings, modelLabel, savedSettings } from "../ai/settings";
 import { pasteSheet } from "../ai/sheets";
 import type { Demo, Step } from "../model/demo";
+import { replaceSteps } from "../model/merge";
 import type { Frame } from "../model/store";
 import { matchEditColors } from "../render/image";
 import { assetUrl, project, selectedStep, updateDemo } from "./state";
@@ -80,6 +81,7 @@ export function aiFrames(): (FrameNote & { asset: string; url: string })[] {
   }));
 }
 
+/** `before`: the steps when it was asked. Another tab or device may have added some since. */
 async function applyResult(
   steps: Step[],
   meta: {
@@ -89,6 +91,7 @@ async function applyResult(
     outro: { title: string; body: string; ctaLabel: string };
   },
   keep: boolean,
+  before: Step[],
 ) {
   const colored = await Promise.all(steps.map((s) => matchEditColors(s, assetUrl(s.image))));
   updateDemo((d): Demo => {
@@ -110,7 +113,7 @@ async function applyResult(
             ctaUrl: d.outro?.ctaUrl ?? "",
           }
         : d.outro,
-      steps: keep ? [...d.steps, ...colored] : colored,
+      steps: keep ? [...d.steps, ...colored] : replaceSteps(d.steps, before, colored),
     };
   });
   selectedStep.value = colored[0]?.id ?? null;
@@ -319,6 +322,7 @@ function PasteMode({ keep, onDone }: { keep: boolean; onDone: () => void }) {
       );
     })(),
   ).current;
+  const before = useRef(project.value?.demo.steps ?? []).current;
   const prompt = pastePrompt(b, frames);
 
   useEffect(() => {
@@ -347,7 +351,7 @@ function PasteMode({ keep, onDone }: { keep: boolean; onDone: () => void }) {
       const parsed = parseDemoAnswer(answer.value);
       const steps = stepsFromAnswer(parsed, frames);
       if (steps.length === 0) throw new Error("The answer has no step that matches the pictures.");
-      await applyResult(steps, parsed, keep);
+      await applyResult(steps, parsed, keep, before);
       toast(`${steps.length} steps added.`, "success");
       onDone();
     } catch (err) {
@@ -464,6 +468,7 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
     view.value = "running";
     started.value = Date.now();
     progress.value = "Preparing the screenshots…";
+    const before = project.value?.demo.steps ?? [];
     try {
       const { generateDemo } = await import("../ai/run");
       const res = await generateDemo(
@@ -474,7 +479,7 @@ export function AiPanel({ onClose }: { onClose: () => void }) {
         ctrl.signal,
       );
       ctrl.signal.throwIfAborted();
-      await applyResult(res.steps, res.answer, keep.value);
+      await applyResult(res.steps, res.answer, keep.value, before);
       toast(`Demo ready: ${res.steps.length} steps. Review them, then share.`, "success", 6000);
       onClose();
     } catch (err) {

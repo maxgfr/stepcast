@@ -767,6 +767,31 @@ progress {
   bottom: 12px;
 }
 
+.storage {
+  --lk-accent: var(--accent);
+  --lk-on-accent: var(--accent-ink);
+  --lk-bg: var(--surface);
+  --lk-fg: var(--ink);
+  --lk-muted: var(--muted);
+  --lk-line: var(--line-strong);
+  --lk-danger: var(--danger);
+  --lk-radius: var(--radius);
+  --lk-font: var(--font);
+  max-width: 620px;
+  margin-top: 40px;
+}
+.storage h2 {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+.storage p {
+  margin: 0 0 14px;
+}
+localkeep-panel {
+  display: block;
+  margin: 0 0 14px;
+}
+
 /* --- Record ------------------------------------------------------------- */
 
 .record {

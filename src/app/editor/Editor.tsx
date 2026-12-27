@@ -17,6 +17,7 @@ import {
 import { getBlob } from "../../model/store";
 import { Player } from "../../player/Player";
 import { backgroundCss, FRAME_PRESETS } from "../../render/frame";
+import { sync } from "../../sync/switch";
 import { AiPanel, brief } from "../AiPanel";
 import { navigate } from "../router";
 import { SharePanel } from "../SharePanel";
@@ -26,6 +27,8 @@ import {
   currentStep,
   flushSave,
   historySize,
+  isGone,
+  keepProject,
   openProject,
   playableDemo,
   project,
@@ -948,6 +951,14 @@ export function Editor({ id, start }: { id: string; start: boolean }) {
           onInput={(e) => updateDemo((d) => ({ ...d, title: e.currentTarget.value }), "dtitle")}
         />
         {saveError.value && <span class="error small">Not saved: {saveError.value}</span>}
+        {isGone() && sync.isSetUp() && (
+          <Button
+            size="sm"
+            onClick={() => void keepProject().catch((err) => toast(errorText(err), "error"))}
+          >
+            Keep it
+          </Button>
+        )}
         <div class="bar-spacer" />
         <IconButton
           icon="undo"

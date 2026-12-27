@@ -7,6 +7,8 @@ import { type Demo, parseDemo } from "../model/demo";
 import { getBlob, listProjects, type Project } from "../model/store";
 import { Player } from "../player/Player";
 import { decodeBundle, withObjectUrls } from "../share/bundle";
+import { SyncPanel } from "../sync/SyncPanel";
+import { sync } from "../sync/switch";
 import { navigate } from "./router";
 import {
   blobsFromUrls,
@@ -14,20 +16,21 @@ import {
   createProjectFromDemo,
   recovered,
   removeProject,
+  synced,
 } from "./state";
 import { Button, errorText, Icon, IconButton, Modal, toast } from "./ui";
 
 function ProjectCard({ p, onDelete }: { p: Project; onDelete: () => void }) {
   const thumb = useSignal("");
+  const key = p.demo.steps[0]?.image ?? p.frames[0]?.asset;
   useEffect(() => {
-    const key = p.demo.steps[0]?.image ?? p.frames[0]?.asset;
     if (!key) return;
     let url = "";
     void getBlob(p.id, key).then((b) => {
       if (b) thumb.value = url = URL.createObjectURL(b);
     });
     return () => url && URL.revokeObjectURL(url);
-  }, [p.id]);
+  }, [p.id, key]);
   const date = new Date(p.updatedAt).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
@@ -43,6 +46,11 @@ function ProjectCard({ p, onDelete }: { p: Project; onDelete: () => void }) {
           <span class="project-sub">
             {p.demo.steps.length} steps · {p.frames.length} screenshots · {date}
           </span>
+          {p.hereOnly && (
+            <span class="project-sub">
+              Deleted on another device. Kept here with its recording: edit it to share it again.
+            </span>
+          )}
         </div>
       </a>
       <IconButton icon="trash" label={`Delete ${p.demo.title}`} onClick={onDelete} />
@@ -125,7 +133,7 @@ export function Home() {
       })
       .catch(() => toast("Saved demos cannot be read in this browser (private mode?).", "error"));
   };
-  useEffect(refresh, []);
+  useEffect(refresh, [synced.value]);
 
   const importVideo = async (file: File) => {
     const ctrl = new AbortController();
@@ -216,7 +224,7 @@ export function Home() {
           <p class="lede">
             stepcast takes screenshots while you record, then AI picks the screens that tell the
             story and writes the hotspots, tooltips, zooms and blurs. Tweak anything by hand, share
-            a link. All in your browser, nothing uploaded.
+            a link. All in your browser, nothing uploaded unless you choose to.
           </p>
           <div class="hero-actions">
             <Button variant="primary" size="lg" icon="record" onClick={() => navigate("#/record")}>
@@ -283,7 +291,13 @@ export function Home() {
                 key={p.id}
                 p={p}
                 onDelete={() => {
-                  if (!window.confirm(`Delete "${p.demo.title}"? This cannot be undone.`)) return;
+                  const all = sync.isSetUp() && !p.hereOnly;
+                  const question = `Delete "${p.demo.title}"${all ? " from all your devices" : ""}?`;
+                  const but =
+                    all && !p.recording && !p.camera
+                      ? " One that has its recording keeps its own copy."
+                      : "";
+                  if (!window.confirm(`${question}${but} This cannot be undone.`)) return;
                   void removeProject(p.id)
                     .catch((err) => toast(`Not deleted: ${errorText(err)}`, "error"))
                     .then(refresh);
@@ -293,6 +307,8 @@ export function Home() {
           </ul>
         )}
       </section>
+
+      <SyncPanel />
 
       <input
         ref={videoInput}

@@ -5,7 +5,7 @@ spirit of Storylane or Arcade. stepcast takes screenshots while you record. A vi
 picks the screens that tell the story and writes each step: the hotspot to click, the tooltip,
 a zoom on small targets, blurs over personal data, and replacements for text on screen. Adjust
 anything by hand, then share a link. It is frontend only: no account, no server, nothing
-uploaded.
+uploaded unless you choose to.
 
 **→ [stepcast.maxgfr.fr](https://stepcast.maxgfr.fr/)** ·
 **[▶ the 1-minute video](https://stepcast.maxgfr.fr/media/stepcast-demo.mp4)** (a real session:
@@ -49,11 +49,29 @@ recording a to-do app, AI mode with Claude, review, share)
 | Gist link  | For big demos: a secret Gist on your GitHub account (your token, `gist` scope, sealed on this device and forgettable from the Share panel), and a short `#/gist/<id>` link.                                                                                                                                                                                                                                                                                 |
 | Embed      | An `<iframe>` snippet for any share or Gist link.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Export     | One self-contained **HTML** file that plays offline; **MP4** (WebCodecs through [Mediabunny](https://mediabunny.dev)) and **GIF** (delta frames over a shared palette) with a camera that glides and a cursor that clicks, the steps' texts as tooltips or as subtitles, and your camera as a round bubble in a corner when you recorded it; a **WebVTT** file of those subtitles; the editable **project JSON**.                                           |
-| Storage    | Projects, screenshots and recordings live in IndexedDB, in your browser only. Undo and redo for every edit.                                                                                                                                                                                                                                                                                                                                                 |
+| Storage    | Projects, screenshots and recordings live in IndexedDB, in your browser. Undo and redo for every edit.                                                                                                                                                                                                                                                                                                                                                      |
 
 Shortcuts in the editor: `V` select, `H` hotspot, `Z` zoom, `L` highlight, `B` blur, `T` replace
 text, arrow keys nudge the selected box (`Shift` for more), `Delete` removes it, `Esc` deselects, `⌘Z` / `⇧⌘Z` undo and redo, `↑` `↓`
 change step. In the player: `→`, `Space` or `Enter` for the next step, `←` to go back.
+
+## Your own storage
+
+Off unless you set it up, at the bottom of the home page. Your demos can also be kept on a storage of
+your own, and shared between your devices: GitHub, GitLab, Codeberg, S3, WebDAV, or a folder of yours,
+synced by Google Drive or iCloud for example. [localkeep](https://github.com/maxgfr/localkeep) encrypts
+them on the device first. The same demo edited on two devices has the edits of both; when they changed
+the same thing, such as one title or one blurred area, the last version shows and the other is set
+aside whole, for you to put back.
+- Kept: every demo, with its screenshots.
+- Not kept: recordings and camera videos, too big for most of these storages. They stay on the device
+  that made them, and so does their demo when it is deleted on another one. The AI key and the GitHub token
+  for Gists are not sent either.
+- A screenshot over the limit of the storage (20 MB for GitHub, GitLab and Codeberg) keeps its demo on
+  this device: the panel names it.
+
+The panel also exports all your demos to one file, without the recordings, and adds such a file to
+what is here, or replaces it. A demo recorded on this device stays then too.
 
 ## For AI agents
 
@@ -66,11 +84,12 @@ stepcast file** to review, polish and share it.
 
 - The page's Content-Security-Policy allows no inline script, no eval and no third-party script.
   It can connect only to `https:` APIs (your AI provider, the model catalog, GitHub when you
-  publish a Gist) and to local model servers.
+  publish a Gist, your own storage if you set one up) and to local model servers.
 - Recordings and screenshots never leave the device, except the screenshots you send to the AI
-  provider you chose, and what you choose to share.
+  provider you chose, and what you choose to share or, encrypted, to keep on your own storage.
 - Blurs and text replacements are baked into the images of every share link, Gist and export,
-  except the project JSON: it stays editable, so it holds the original screenshots.
+  except the project JSON and the backup file of all your demos: they stay editable, so they hold
+  the original screenshots. So does your own storage, encrypted.
 
 ## Develop
 

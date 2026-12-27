@@ -12,12 +12,15 @@ import {
   type Frame,
   getBlob,
   getProject,
+  imageKeys,
   type Project,
   putBlob,
+  replaceProjects,
   type SideFile,
   saveProject,
   updateProject,
 } from "../model/store";
+import { sync } from "../sync/switch";
 import { toast } from "./ui";
 
 export const project = signal<Project | null>(null);
@@ -213,6 +216,10 @@ const storageFull = (err: unknown): boolean =>
   err instanceof DOMException && err.name === "QuotaExceededError";
 
 const GONE = "it was deleted in another tab.";
+const GONE_ANYWHERE = "it was deleted, in another tab or on another device.";
+/** The open demo is not stored any more. The page still shows it. */
+export const isGone = (): boolean => saveError.value === GONE || saveError.value === GONE_ANYWHERE;
+const gone = () => (sync.isSetUp() ? GONE_ANYWHERE : GONE);
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 /** Edits made here that the browser has not stored yet. */
@@ -247,7 +254,7 @@ async function write(): Promise<void> {
     );
     const now = project.value;
     if (now?.id !== mine.id) return;
-    saveError.value = held ? null : GONE;
+    saveError.value = held ? null : gone();
     if (!held) return;
     // An edit made while this one was being written has its own save coming.
     if (now === mine) {
@@ -258,7 +265,7 @@ async function write(): Promise<void> {
     channel?.postMessage(mine.id);
     if (clash)
       toast(
-        "This demo was edited in another tab too: where both changed the same thing, this tab's version is kept.",
+        `This demo was edited in another tab${sync.isSetUp() ? " or on another device" : ""} too: where both changed the same thing, this tab's version is kept.`,
         "info",
         8000,
       );
@@ -303,7 +310,7 @@ type Left = Project & { base?: Project | null };
 /** Closing in the middle of a write loses it: a synchronous copy waits for the next opening. */
 function leave(): void {
   const p = project.value;
-  if (!p || !unsaved || saveError.value === GONE) return;
+  if (!p || !unsaved || isGone()) return;
   try {
     const left: Left = { ...p, updatedAt: Date.now(), base: known };
     localStorage.setItem(WAITING + p.id, JSON.stringify(left));
@@ -345,20 +352,76 @@ export const recovered: Promise<void> =
 /** Another tab may have edited the open project: show its version rather than write over it. */
 async function catchUp(): Promise<void> {
   const mine = project.value;
+  // Deleted elsewhere, and perhaps back since: what was typed meanwhile goes in it.
+  if (mine && unsaved && isGone()) void flushSave();
   if (!mine || unsaved) return;
   const p = await getProject(mine.id).catch(() => mine);
   if (project.value !== mine || unsaved) return;
   if (!p) {
-    saveError.value = GONE;
+    saveError.value = gone();
     return;
   }
+  if (p !== mine && isGone()) saveError.value = null;
   known = p;
   if (!same(content(p), content(mine))) await show(p);
+}
+
+/** Counts what syncs changed, in this tab or another: the list of demos follows it. */
+export const synced = signal(0);
+
+function onSynced(ids: string[]): void {
+  synced.value++;
+  if (project.value && ids.includes(project.value.id)) void catchUp();
+}
+
+/** A sync wrote or deleted these projects. */
+export function showSynced(ids: string[]): void {
+  channel?.postMessage({ synced: ids });
+  onSynced(ids);
+}
+
+/** The title of the open demo when the browser could not store its last edits. */
+export const notStored = (): string | undefined =>
+  unsaved && saveError.value && !isGone() ? project.value?.demo.title : undefined;
+
+/** Stores the open demo again, once deleted elsewhere: as it is on screen, but for its recording. */
+export async function keepProject(): Promise<void> {
+  const open = project.value;
+  if (!open) return;
+  const images = new Map<string, Blob>();
+  for (const key of imageKeys(open)) {
+    const blob = await getAssetBlob(key);
+    if (!blob) throw new Error("A picture of this demo is gone.");
+    images.set(key, blob);
+  }
+  const mine = project.value;
+  if (mine?.id !== open.id) return;
+  // A screenshot was added meanwhile.
+  if (imageKeys(mine).some((key) => !images.has(key))) return keepProject();
+  const { hereOnly: _, camera: __, ...rest } = mine;
+  const again: Project = { ...rest, recording: null, updatedAt: Date.now() };
+  // It may have come back by itself.
+  const written = await replaceProjects([open.id], (stored) =>
+    stored.size > 0 ? undefined : new Map([[open.id, { project: again, images }]]),
+  );
+  if (!written) return catchUp();
+  if (project.value?.id !== open.id) return;
+  known = again;
+  saveError.value = null;
+  if (project.value === mine) {
+    unsaved = false;
+    dropWaiting(open.id);
+  } else scheduleSave();
+  project.value = { ...project.value, recording: null, camera: null };
+  channel?.postMessage(open.id);
+  sync.changed();
 }
 
 if (typeof window !== "undefined") {
   channel?.addEventListener("message", (e: MessageEvent<unknown>) => {
     if (e.data === project.value?.id) void catchUp();
+    const ids = (e.data as { synced?: unknown } | null)?.synced;
+    if (Array.isArray(ids)) onSynced(ids);
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushSave();

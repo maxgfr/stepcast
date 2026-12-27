@@ -69,6 +69,12 @@ function list<T>(key: (x: T) => string, each: Merge<T>): Merge<T[]> {
 const boxes = <T>(): Merge<T[]> => list<T>(text, value);
 const id = (x: { id: string }) => x.id;
 
+/** Steps made from the demo as it was `before`: what was added or edited since is left after them. */
+export const replaceSteps = (now: Step[], before: Step[], made: Step[]): Step[] => [
+  ...made,
+  ...now.filter((s) => !before.some((b) => same(b, s))),
+];
+
 const demo = fields<Demo>({
   theme: part,
   intro: part,

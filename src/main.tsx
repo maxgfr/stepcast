@@ -5,6 +5,7 @@ import { PlayPage } from "./app/PlayPage";
 import { Record } from "./app/Record";
 import { route } from "./app/router";
 import { Icon, Toasts } from "./app/ui";
+import { sync } from "./sync/switch";
 
 function Brand() {
   return (
@@ -83,3 +84,7 @@ function App() {
 
 const root = document.getElementById("app");
 if (root) render(<App />, root);
+
+// A demo embedded in another page has nothing to do with the user's own.
+const first = route.value;
+if (sync.isSetUp() && !("embed" in first && first.embed)) sync.load().catch(() => undefined);
