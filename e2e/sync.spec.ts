@@ -695,8 +695,11 @@ test("what is typed while a sync is on its way is not lost, nor is what came", a
   await sync(other);
 
   await edit(page, INVOICE.id);
+  // The page also syncs when it opens: that one gets nothing, or it could come before what is typed.
+  await page.route(/api\.github\.com/, (route) => route.abort());
   await page.reload();
   await expect(title(page)).toHaveValue("Send an invoice");
+  await page.unroute(/api\.github\.com/);
   await page.evaluate(() => {
     // Typed as soon as the sync has read the demos.
     const { getAll } = IDBObjectStore.prototype;
